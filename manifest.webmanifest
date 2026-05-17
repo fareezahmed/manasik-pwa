@@ -1,0 +1,35 @@
+{
+  "name": "Manasik — Hajj Companion",
+  "short_name": "Manasik",
+  "description": "An offline-first Hajj pilgrimage companion: rites, Miqāt boundaries, smart location guidance, emergency contacts, and FAQs.",
+  "start_url": "/manasik/",
+  "scope": "/manasik/",
+  "id": "/manasik/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f8f4ea",
+  "theme_color": "#0d3d2c",
+  "lang": "en",
+  "dir": "auto",
+  "categories": ["travel", "lifestyle", "education"],
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

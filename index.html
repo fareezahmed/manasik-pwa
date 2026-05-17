@@ -1,0 +1,2420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="theme-color" content="#0d3d2c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Manasik">
+<title>Manasik — Hajj Companion</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="canonical" href="https://fareez.dev/manasik/">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" crossorigin="anonymous">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --green: #15573f; --green-light: #1d7553; --green-dark: #0d3d2c;
+    --gold: #c9a961; --gold-light: #e0c98a; --gold-deep: #a8893f;
+    --sand: #e8d4a8; --sand-deep: #c8b07e;
+    --cream: #f8f4ea; --paper: #ffffff;
+    --ink: #1a1a1a; --ink-soft: #5a5a5a; --ink-faint: #8a8a8a;
+    --line: #e8e2d2; --red: #b34c4c;
+    --shadow: 0 4px 16px rgba(13,61,44,0.08);
+    --shadow-lg: 0 12px 40px rgba(13,61,44,0.15);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    background: var(--cream); color: var(--ink);
+    font-size: 14px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  body.rtl { direction: rtl; }
+  .app { display: flex; flex-direction: column; height: 100vh; }
+
+  header { background: var(--green-dark); color: white; padding: 12px 20px; display: flex; align-items: center; gap: 16px; border-bottom: 3px solid var(--gold); z-index: 10; box-shadow: 0 2px 12px rgba(0,0,0,0.15); }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; letter-spacing: 0.3px; }
+  .logo-mark { width: 32px; height: 32px; background: linear-gradient(135deg, var(--gold), var(--gold-light)); border-radius: 6px; display: flex; align-items: center; justify-content: center; color: var(--green-dark); font-size: 18px; }
+  .logo-text small { display: block; font-size: 10px; opacity: 0.7; font-weight: 400; letter-spacing: 1px; text-transform: uppercase; }
+  .header-spacer { flex: 1; }
+  .header-controls { display: flex; gap: 8px; align-items: center; }
+  .progress-pill { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15); padding: 6px 12px; border-radius: 999px; font-size: 12px; display: flex; align-items: center; gap: 8px; }
+  .progress-bar { width: 60px; height: 4px; background: rgba(255,255,255,0.2); border-radius: 2px; overflow: hidden; }
+  .progress-bar > div { height: 100%; background: var(--gold); transition: width 0.4s ease; }
+
+  /* Status pills (network + SW) */
+  .status-pill {
+    display: none;
+    align-items: center; gap: 6px;
+    font-size: 11px;
+    background: rgba(255,255,255,0.08);
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.12);
+    color: white;
+  }
+  .status-pill.shown { display: inline-flex; }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--ink-faint);
+    flex-shrink: 0;
+  }
+  .status-dot.ok { background: #2dca8c; box-shadow: 0 0 6px #2dca8c; }
+  .status-dot.warn { background: #d6a23e; }
+  .status-dot.offline { background: var(--red); }
+  @keyframes statusPulse { 0%,100%{opacity:1} 50%{opacity:0.55} }
+  .status-dot.installing { background: var(--gold); animation: statusPulse 1.5s infinite; }
+
+  /* Toast notifications */
+  .toast {
+    position: fixed; bottom: 24px; left: 50%;
+    transform: translateX(-50%) translateY(120px);
+    background: var(--green-dark); color: white;
+    padding: 12px 20px; border-radius: 10px;
+    font-size: 13px; box-shadow: var(--shadow-lg);
+    transition: transform 0.3s ease;
+    z-index: 1000;
+    max-width: 90%;
+    pointer-events: none;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+
+  /* Sidebar footer (cache controls + download banner) */
+  .sidebar-footer {
+    border-top: 1px solid var(--line);
+    padding: 12px 16px;
+    background: var(--cream);
+    font-size: 12px;
+    display: none;
+    flex-shrink: 0;
+  }
+  .sidebar-footer.shown { display: block; }
+  .cache-summary { display: flex; justify-content: space-between; align-items: center; }
+  .cache-summary > strong { color: var(--green-dark); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; }
+  .cache-summary > span { color: var(--ink-soft); font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 600; }
+  .cache-actions { display: flex; gap: 6px; margin-top: 8px; }
+  .cache-btn {
+    flex: 1; padding: 7px 10px;
+    border: 1px solid var(--line);
+    background: var(--paper); border-radius: 6px;
+    cursor: pointer; font-size: 11px; font-weight: 500;
+    color: var(--ink); transition: all 0.15s;
+  }
+  .cache-btn:hover { border-color: var(--green); color: var(--green-dark); }
+  .cache-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .download-banner {
+    background: linear-gradient(135deg, var(--gold), var(--gold-light));
+    color: var(--green-dark);
+    padding: 10px 12px;
+    margin: 8px 0 0;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: transform 0.15s;
+    display: none;
+  }
+  .download-banner.shown { display: block; }
+  .download-banner:hover { transform: translateY(-1px); }
+  .download-banner strong { display: block; font-size: 12px; margin-bottom: 2px; }
+  .download-banner.success { background: linear-gradient(135deg, #4a8c6e, #6ba889); color: white; cursor: default; }
+  .download-banner.success:hover { transform: none; }
+  .download-banner.progress {
+    cursor: default; background: var(--paper); border: 1px solid var(--line); color: var(--ink);
+  }
+  .download-banner.progress:hover { transform: none; }
+  .dl-bar { height: 5px; background: var(--cream); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  .dl-bar > div { height: 100%; background: var(--green); transition: width 0.3s; }
+  .lang-toggle { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; padding: 6px 14px; border-radius: 999px; cursor: pointer; font-size: 12px; font-weight: 500; transition: background 0.2s; }
+  .lang-toggle:hover { background: rgba(255,255,255,0.18); }
+
+  main { display: flex; flex: 1; min-height: 0; position: relative; }
+
+  .sidebar { width: 360px; background: var(--paper); border-right: 1px solid var(--line); display: flex; flex-direction: column; z-index: 5; }
+  body.rtl .sidebar { border-right: none; border-left: 1px solid var(--line); }
+  .sidebar-header { padding: 18px 20px 14px; border-bottom: 1px solid var(--line); background: linear-gradient(to bottom, var(--paper), var(--cream)); }
+  .sidebar-title { font-size: 13px; font-weight: 600; color: var(--green-dark); text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 4px; }
+
+  /* Section tabs */
+  .section-tabs {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 10px 14px;
+    background: var(--green-dark);
+    border-bottom: 1px solid var(--line);
+  }
+  .section-tab {
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.12);
+    color: rgba(255,255,255,0.75);
+    padding: 8px 4px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 10px;
+    font-weight: 500;
+    transition: all 0.15s;
+    text-align: center;
+    line-height: 1.2;
+    display: flex; flex-direction: column;
+    align-items: center; gap: 3px;
+  }
+  .section-tab:hover { background: rgba(255,255,255,0.08); color: white; }
+  .section-tab.active {
+    background: var(--gold);
+    color: var(--green-dark);
+    border-color: var(--gold);
+    font-weight: 700;
+  }
+  .section-tab-icon { font-size: 15px; }
+
+  /* Generic content list (for preparing/help/faq) */
+  .content-list { padding: 4px 0; }
+  .content-item {
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+    display: flex; align-items: flex-start; gap: 12px;
+    transition: background 0.15s;
+  }
+  .content-item:hover { background: var(--cream); }
+  .content-item.active { background: linear-gradient(to right, rgba(21,87,63,0.06), transparent); border-left: 3px solid var(--green); padding-left: 15px; }
+  body.rtl .content-item.active { border-left: none; border-right: 3px solid var(--green); padding-left: 18px; padding-right: 15px; }
+  .content-icon {
+    width: 36px; height: 36px;
+    background: var(--cream);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+  }
+  .content-item.active .content-icon { background: var(--green); }
+  .content-text { flex: 1; min-width: 0; }
+  .content-title { font-weight: 600; font-size: 14px; color: var(--ink); margin-bottom: 2px; }
+  .content-sub { font-size: 12px; color: var(--ink-soft); line-height: 1.4; }
+
+  /* Help contacts: big phone numbers */
+  .help-contact {
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 14px;
+  }
+  .help-icon {
+    width: 44px; height: 44px;
+    background: var(--cream);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px;
+    flex-shrink: 0;
+  }
+  .help-detail { flex: 1; min-width: 0; }
+  .help-label { font-size: 12px; color: var(--ink-soft); margin-bottom: 2px; }
+  .help-number {
+    font-size: 18px; font-weight: 700;
+    color: var(--green-dark);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.5px;
+  }
+  .help-call-btn {
+    background: var(--green);
+    color: white;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+  }
+  .help-call-btn:hover { background: var(--green-light); }
+
+  .help-tips {
+    padding: 16px 18px;
+    background: var(--cream);
+    margin-top: 8px;
+  }
+  .help-tips-title {
+    font-size: 11px; font-weight: 600;
+    color: var(--ink-soft); text-transform: uppercase;
+    letter-spacing: 0.8px; margin-bottom: 8px;
+  }
+  .help-tips-list { list-style: none; padding: 0; margin: 0; font-size: 12.5px; color: var(--ink-soft); line-height: 1.6; }
+  .help-tips-list li { padding: 4px 0 4px 18px; position: relative; }
+  body.rtl .help-tips-list li { padding: 4px 18px 4px 0; }
+  .help-tips-list li::before { content: '💡'; position: absolute; left: 0; }
+  body.rtl .help-tips-list li::before { left: auto; right: 0; }
+
+  /* FAQ accordion */
+  .faq-item {
+    border-bottom: 1px solid var(--line);
+  }
+  .faq-q {
+    padding: 14px 18px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    transition: background 0.15s;
+  }
+  .faq-q:hover { background: var(--cream); }
+  .faq-q-arrow {
+    color: var(--ink-faint);
+    transition: transform 0.2s;
+    font-size: 12px;
+  }
+  .faq-item.open .faq-q-arrow { transform: rotate(180deg); color: var(--green); }
+  .faq-item.open .faq-q { color: var(--green-dark); }
+  .faq-a {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.3s ease;
+    padding: 0 18px;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    line-height: 1.6;
+  }
+  .faq-item.open .faq-a {
+    max-height: 600px;
+    padding: 0 18px 14px;
+  }
+
+  /* Miqat list inside info card */
+  .miqat-list {
+    list-style: none;
+    padding: 0; margin: 0;
+  }
+  .miqat-item {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--cream);
+    margin-bottom: 8px;
+    border-left: 3px solid var(--gold);
+  }
+  body.rtl .miqat-item { border-left: none; border-right: 3px solid var(--gold); }
+  .miqat-item:last-child { margin-bottom: 0; }
+  .miqat-name { font-weight: 700; font-size: 13px; color: var(--green-dark); margin-bottom: 2px; }
+  .miqat-dist { font-size: 11px; color: var(--gold-deep); font-weight: 600; }
+  .miqat-audience { font-size: 11.5px; color: var(--ink-soft); margin-top: 4px; }
+  .sidebar-subtitle { font-size: 12px; color: var(--ink-soft); }
+  .ritual-list { flex: 1; overflow-y: auto; padding: 8px 0; scrollbar-width: thin; }
+  .ritual-list::-webkit-scrollbar { width: 6px; }
+  .ritual-list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+  .ritual-item { display: flex; align-items: flex-start; gap: 12px; padding: 12px 18px; cursor: pointer; border-left: 3px solid transparent; transition: background 0.15s; }
+  body.rtl .ritual-item { border-left: none; border-right: 3px solid transparent; }
+  .ritual-item:hover { background: var(--cream); }
+  .ritual-item.active { background: linear-gradient(to right, rgba(21,87,63,0.06), transparent); border-left-color: var(--green); }
+  body.rtl .ritual-item.active { background: linear-gradient(to left, rgba(21,87,63,0.06), transparent); border-right-color: var(--green); }
+  .ritual-number { width: 28px; height: 28px; border-radius: 50%; background: var(--cream); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: var(--ink-soft); flex-shrink: 0; transition: all 0.2s; }
+  .ritual-item.active .ritual-number { background: var(--green); border-color: var(--green); color: white; }
+  .ritual-item.completed .ritual-number { background: var(--gold); border-color: var(--gold); color: var(--green-dark); }
+  .ritual-item.completed .ritual-number::before { content: '✓'; font-size: 14px; }
+  .ritual-item.completed .ritual-number span { display: none; }
+  .ritual-content { flex: 1; min-width: 0; }
+  .ritual-name { font-weight: 600; font-size: 14px; color: var(--ink); margin-bottom: 2px; }
+  .ritual-arabic { font-size: 13px; color: var(--green-dark); margin-bottom: 4px; font-weight: 500; }
+  .ritual-meta { display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--ink-faint); }
+  .ritual-day { background: var(--cream); padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 500; color: var(--ink-soft); }
+  .ritual-item.active .ritual-day { background: var(--green); color: white; }
+
+  /* ===== Map (SVG schematic) ===== */
+  .map-wrap {
+    flex: 1; position: relative;
+    background:
+      radial-gradient(ellipse at 25% 45%, rgba(232,212,168,0.6) 0%, transparent 50%),
+      radial-gradient(ellipse at 70% 65%, rgba(200,176,126,0.4) 0%, transparent 45%),
+      linear-gradient(160deg, #f5ebcf 0%, #e0c89a 100%);
+    overflow: hidden;
+  }
+  .schematic { width: 100%; height: 100%; position: relative; }
+  .schematic svg { width: 100%; height: 100%; display: block; }
+
+  /* Site marker (HTML overlay positioned over SVG) */
+  .site-marker {
+    position: absolute; width: 0; height: 0;
+    transform: translate(-50%, -100%);
+    cursor: pointer;
+    z-index: 2;
+  }
+  .site-marker-pin {
+    width: 36px; height: 36px;
+    background: var(--green-dark);
+    border: 3px solid var(--gold);
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg) translate(-50%, -100%);
+    transform-origin: top left;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    transition: all 0.2s;
+    position: relative;
+  }
+  .site-marker-pin > span { transform: rotate(45deg); font-size: 16px; }
+  .site-marker:hover .site-marker-pin { transform: rotate(-45deg) translate(-50%, -100%) scale(1.1); }
+  .site-marker.active .site-marker-pin {
+    background: var(--gold);
+    border-color: var(--green-dark);
+    box-shadow: 0 0 0 6px rgba(201,169,97,0.3), 0 4px 12px rgba(0,0,0,0.25);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%,100% { box-shadow: 0 0 0 6px rgba(201,169,97,0.3), 0 4px 12px rgba(0,0,0,0.25); }
+    50% { box-shadow: 0 0 0 12px rgba(201,169,97,0.0), 0 4px 12px rgba(0,0,0,0.25); }
+  }
+  .site-marker-label {
+    position: absolute;
+    top: 6px; left: 28px;
+    background: rgba(255,255,255,0.96);
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--green-dark);
+    white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .site-marker:hover .site-marker-label,
+  .site-marker.active .site-marker-label { opacity: 1; }
+
+  /* Info card overlay */
+  .info-card { position: absolute; bottom: 20px; left: 20px; right: 20px; max-width: 480px; background: var(--paper); border-radius: 12px; box-shadow: var(--shadow-lg); overflow: hidden; z-index: 4; animation: slideUp 0.3s ease; }
+  @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .info-header { padding: 14px 18px; background: linear-gradient(135deg, var(--green-dark), var(--green)); color: white; display: flex; align-items: center; gap: 12px; }
+  .info-icon { width: 36px; height: 36px; background: rgba(255,255,255,0.15); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+  .info-title { flex: 1; }
+  .info-title h3 { font-size: 16px; font-weight: 600; margin-bottom: 1px; }
+  .info-title small { font-size: 11px; opacity: 0.8; }
+  .info-close { background: rgba(255,255,255,0.1); border: none; color: white; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; font-size: 16px; }
+  .info-close:hover { background: rgba(255,255,255,0.2); }
+  .info-body { padding: 16px 18px; max-height: 280px; overflow-y: auto; }
+  .info-section { margin-bottom: 14px; }
+  .info-section:last-child { margin-bottom: 0; }
+  .info-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--ink-faint); font-weight: 600; margin-bottom: 4px; }
+  .info-text { font-size: 13px; color: var(--ink-soft); line-height: 1.55; }
+  .dua-box { background: var(--cream); border-left: 3px solid var(--gold); padding: 12px 14px; border-radius: 0 8px 8px 0; margin-top: 6px; }
+  body.rtl .dua-box { border-left: none; border-right: 3px solid var(--gold); border-radius: 8px 0 0 8px; }
+  .dua-arabic { font-size: 18px; direction: rtl; text-align: right; color: var(--green-dark); line-height: 1.8; font-weight: 500; margin-bottom: 8px; }
+  .dua-translit { font-size: 12px; color: var(--ink-soft); font-style: italic; margin-bottom: 4px; }
+  .dua-meaning { font-size: 12px; color: var(--ink-soft); }
+  .info-footer { padding: 12px 18px; border-top: 1px solid var(--line); background: var(--cream); display: flex; gap: 8px; align-items: center; }
+  .btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; font-size: 12px; font-weight: 500; transition: all 0.15s; display: inline-flex; align-items: center; gap: 6px; }
+  .btn:hover { background: var(--cream); border-color: var(--green-light); }
+  .btn-primary { background: var(--green); border-color: var(--green); color: white; }
+  .btn-primary:hover { background: var(--green-light); }
+  .btn-gold { background: var(--gold); border-color: var(--gold); color: var(--green-dark); }
+  .btn-gold:hover { background: var(--gold-light); }
+
+  /* Qibla compass */
+  .qibla { position: absolute; top: 20px; right: 20px; background: var(--paper); border-radius: 12px; box-shadow: var(--shadow); padding: 12px; width: 130px; z-index: 4; text-align: center; }
+  body.rtl .qibla { right: auto; left: 20px; }
+  .qibla-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--ink-faint); font-weight: 600; margin-bottom: 6px; }
+  .qibla-dial { width: 100%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, var(--cream) 0%, #ede5d0 100%); border: 2px solid var(--gold); position: relative; margin: 0 auto 6px; }
+  .qibla-cardinal { position: absolute; font-size: 9px; font-weight: 700; color: var(--ink-soft); }
+  .qibla-n { top: 4px; left: 50%; transform: translateX(-50%); }
+  .qibla-s { bottom: 4px; left: 50%; transform: translateX(-50%); }
+  .qibla-e { right: 4px; top: 50%; transform: translateY(-50%); }
+  .qibla-w { left: 4px; top: 50%; transform: translateY(-50%); }
+  .qibla-needle { position: absolute; top: 50%; left: 50%; width: 4px; height: 45%; background: linear-gradient(to bottom, var(--green-dark), var(--green)); transform-origin: center bottom; transform: translate(-50%, -100%) rotate(0deg); transition: transform 0.5s ease; border-radius: 2px 2px 0 0; }
+  .qibla-needle::before { content: '🕋'; position: absolute; top: -16px; left: 50%; transform: translateX(-50%); font-size: 13px; }
+  .qibla-degrees { font-size: 16px; font-weight: 600; color: var(--green-dark); }
+  .qibla-from { font-size: 9px; color: var(--ink-faint); margin-top: 2px; }
+
+  /* Note banner */
+  .note-banner {
+    position: absolute; top: 20px; left: 20px;
+    background: rgba(255,255,255,0.92);
+    backdrop-filter: blur(8px);
+    padding: 8px 14px; border-radius: 8px;
+    font-size: 11px; color: var(--ink-soft);
+    box-shadow: var(--shadow);
+    max-width: 280px;
+    z-index: 4;
+    border-left: 3px solid var(--gold);
+  }
+  body.rtl .note-banner { left: auto; right: 20px; border-left: none; border-right: 3px solid var(--gold); }
+  .note-banner strong { color: var(--green-dark); display: block; margin-bottom: 2px; font-weight: 600; }
+
+  /* Error overlay */
+  .error-overlay {
+    position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+    background: var(--red); color: white;
+    padding: 10px 16px; border-radius: 8px;
+    font-size: 12px; max-width: 80%;
+    box-shadow: var(--shadow-lg); z-index: 999;
+    display: none;
+  }
+
+  @media (max-width: 768px) {
+    /* Sidebar slides in from left */
+    .sidebar { position: absolute; left: 0; top: 0; bottom: 0; transform: translateX(-100%); transition: transform 0.3s; width: 88%; max-width: 360px; }
+    .sidebar.open { transform: translateX(0); box-shadow: 4px 0 24px rgba(0,0,0,0.2); }
+    body.rtl .sidebar { left: auto; right: 0; transform: translateX(100%); }
+    body.rtl .sidebar.open { transform: translateX(0); }
+
+    /* More compact tabs on phone */
+    .section-tabs { padding: 8px 10px; gap: 3px; }
+    .section-tab { padding: 7px 2px; font-size: 9px; }
+    .section-tab-icon { font-size: 14px; }
+
+    /* Smart panel becomes a top sheet */
+    .smart-panel {
+      display: block !important;
+      top: 12px; left: 12px; right: 12px;
+      width: auto; max-width: none;
+      max-height: 56px;
+      overflow: hidden;
+      transition: max-height 0.3s ease;
+      z-index: 6;
+    }
+    .smart-panel.expanded { max-height: 75vh; overflow-y: auto; }
+    body.rtl .smart-panel { right: 12px; left: 12px; }
+
+    /* Compact summary bar shown when collapsed */
+    .sp-mobile-summary { display: flex !important; }
+    .smart-panel.expanded .sp-mobile-summary .sp-mobile-toggle { transform: rotate(180deg); }
+
+    /* Qibla compass moves to bottom-right corner, smaller */
+    .qibla {
+      top: auto; right: 12px; bottom: 86px;
+      width: 88px; padding: 8px;
+    }
+    body.rtl .qibla { right: auto; left: 12px; }
+    .qibla-label { font-size: 9px; margin-bottom: 4px; }
+    .qibla-degrees { font-size: 14px; }
+    .qibla-from { font-size: 8px; }
+
+    /* Info card sized for phone */
+    .info-card { left: 12px; right: 12px; bottom: 12px; max-width: none; }
+    .info-body { max-height: 40vh; }
+
+    .note-banner { display: none; }
+    .menu-btn { display: flex !important; }
+
+    /* Hide perf overlay if it exists, hide header progress when tight */
+    .progress-pill { display: none; }
+    .status-pill { display: none !important; }
+    header { padding: 10px 14px; }
+    .logo { font-size: 14px; gap: 8px; }
+    .logo-mark { width: 28px; height: 28px; font-size: 15px; }
+    .lang-toggle { padding: 5px 10px; font-size: 11px; }
+  }
+
+  /* Compact summary visible only on mobile, hidden on desktop */
+  .sp-mobile-summary { display: none; }
+  .sp-mobile-summary {
+    align-items: center;
+    padding: 10px 14px;
+    gap: 10px;
+    cursor: pointer;
+    background: var(--paper);
+    user-select: none;
+  }
+  .sp-mobile-summary-icon { font-size: 16px; }
+  .sp-mobile-summary-text { flex: 1; min-width: 0; }
+  .sp-mobile-summary-loc {
+    font-size: 13px; font-weight: 700;
+    color: var(--green-dark);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .sp-mobile-summary-rite {
+    font-size: 11px; color: var(--ink-soft);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .sp-mobile-toggle {
+    color: var(--ink-faint);
+    transition: transform 0.2s;
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+
+  /* Map-click mode for picking custom location */
+  .map-wrap.pick-mode #leafletMap { cursor: crosshair; }
+  .map-wrap.pick-mode .schematic { cursor: crosshair; }
+  .pick-mode-banner {
+    position: absolute;
+    top: 20px; left: 50%;
+    transform: translateX(-50%);
+    background: var(--gold);
+    color: var(--green-dark);
+    padding: 10px 18px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    box-shadow: var(--shadow-lg);
+    z-index: 10;
+    display: none;
+    align-items: center;
+    gap: 10px;
+  }
+  .pick-mode-banner.active { display: flex; }
+  .pick-mode-banner button {
+    background: var(--green-dark);
+    color: white;
+    border: none;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .pick-btn {
+    width: 100%;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--gold);
+    background: var(--cream);
+    color: var(--green-dark);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .pick-btn:hover { background: var(--gold-light); }
+  .menu-btn { display: none; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; width: 36px; height: 36px; border-radius: 8px; cursor: pointer; align-items: center; justify-content: center; font-size: 18px; }
+
+  /* ===== Leaflet map ===== */
+  #leafletMap {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    background: #cde0d4;
+    display: none;
+    z-index: 1;
+  }
+  #leafletMap.active { display: block; }
+  .leaflet-control-attribution {
+    font-size: 9px !important;
+    background: rgba(255,255,255,0.7) !important;
+  }
+  /* Custom Leaflet markers */
+  .leaflet-ritual-pin {
+    background: var(--green-dark);
+    border: 3px solid var(--gold);
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    color: white;
+    transition: all 0.2s;
+  }
+  .leaflet-ritual-pin > span { transform: rotate(45deg); font-size: 14px; }
+  .leaflet-ritual-pin.active {
+    background: var(--gold);
+    border-color: var(--green-dark);
+    box-shadow: 0 0 0 8px rgba(201,169,97,0.3), 0 4px 12px rgba(0,0,0,0.3);
+  }
+  .leaflet-user-pin {
+    width: 16px; height: 16px;
+    background: #2563eb;
+    border: 3px solid white;
+    border-radius: 50%;
+    box-shadow: 0 0 0 4px rgba(37,99,235,0.25), 0 2px 8px rgba(0,0,0,0.3);
+    animation: userPulse 2s infinite;
+  }
+  @keyframes userPulse {
+    0%,100% { box-shadow: 0 0 0 4px rgba(37,99,235,0.25), 0 2px 8px rgba(0,0,0,0.3); }
+    50% { box-shadow: 0 0 0 12px rgba(37,99,235,0.0), 0 2px 8px rgba(0,0,0,0.3); }
+  }
+  .leaflet-miqat-pin {
+    width: 22px; height: 22px;
+    background: var(--gold);
+    border: 2px solid var(--green-dark);
+    transform: rotate(45deg);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    color: var(--green-dark);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .leaflet-miqat-pin > span { transform: rotate(-45deg); }
+  .leaflet-miqat-label {
+    background: rgba(255,255,255,0.95);
+    border: 1px solid var(--gold);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--green-dark);
+    white-space: nowrap;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  }
+
+  /* ===== Smart Suggestion Panel ===== */
+  .smart-panel {
+    position: absolute;
+    top: 200px;
+    right: 20px;
+    width: 280px;
+    background: var(--paper);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    z-index: 4;
+    border: 1px solid var(--line);
+  }
+  body.rtl .smart-panel { right: auto; left: 20px; }
+  .sp-row {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .sp-row:last-child { border-bottom: none; }
+  .sp-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--ink-faint);
+    font-weight: 600;
+    margin-bottom: 4px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .sp-location-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--green-dark);
+  }
+  .sp-location-detail {
+    font-size: 11px;
+    color: var(--ink-soft);
+    margin-top: 2px;
+  }
+  .sp-suggest-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 4px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .sp-suggest-icon {
+    width: 22px; height: 22px;
+    background: var(--green);
+    border-radius: 6px;
+    color: white;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; font-size: 12px;
+  }
+  .sp-suggest-detail {
+    font-size: 11.5px;
+    color: var(--ink-soft);
+    line-height: 1.45;
+    margin-bottom: 8px;
+  }
+  .sp-btn {
+    background: var(--green);
+    color: white;
+    border: none;
+    padding: 7px 12px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    width: 100%;
+    text-align: center;
+    transition: background 0.15s;
+  }
+  .sp-btn:hover { background: var(--green-light); }
+  .sp-select {
+    width: 100%;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font-size: 12px;
+    background: var(--cream);
+    color: var(--ink);
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .sp-select:focus { outline: none; border-color: var(--green-light); }
+  .sp-status-dot {
+    width: 8px; height: 8px; border-radius: 50%; display: inline-block;
+  }
+  .sp-status-dot.in-zone { background: #2dca8c; box-shadow: 0 0 6px #2dca8c; }
+  .sp-status-dot.at-site { background: var(--gold); }
+  .sp-status-dot.near { background: #d6a23e; }
+  .sp-status-dot.far { background: var(--ink-faint); }
+
+  /* Inline SVG icons inherit currentColor and size from the parent's font-size */
+  .icon-svg { width: 1.2em; height: 1.2em; vertical-align: -0.18em; display: inline-block; }
+  .site-marker-pin .icon-svg { color: white; width: 24px; height: 24px; vertical-align: middle; }
+  .info-icon .icon-svg { color: white; width: 28px; height: 28px; }
+  .ritual-meta .icon-svg { color: var(--green-dark); width: 18px; height: 18px; vertical-align: -4px; }
+
+  /* Prohibition + Allowed lists */
+  .prohibitions .prohib-group { margin-bottom: 10px; }
+  .prohibitions .prohib-group:last-child { margin-bottom: 0; }
+  .prohib-title {
+    font-size: 11px; font-weight: 600; color: var(--ink);
+    margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .prohib-list, .allowed-list {
+    list-style: none; padding: 0; margin: 0;
+    font-size: 12.5px; color: var(--ink-soft); line-height: 1.6;
+  }
+  .prohib-list li, .allowed-list li {
+    padding: 1px 0 1px 18px; position: relative;
+  }
+  body.rtl .prohib-list li, body.rtl .allowed-list li {
+    padding: 1px 18px 1px 0;
+  }
+  .prohib-list li::before {
+    content: '✕'; position: absolute; left: 0; top: 1px;
+    color: var(--red); font-weight: 700; font-size: 11px;
+  }
+  body.rtl .prohib-list li::before { left: auto; right: 0; }
+  .allowed-list li::before {
+    content: '✓'; position: absolute; left: 0; top: 1px;
+    color: var(--green); font-weight: 700; font-size: 12px;
+  }
+  body.rtl .allowed-list li::before { left: auto; right: 0; }
+
+  .source-note {
+    padding-top: 10px !important;
+    margin-top: 4px !important;
+    border-top: 1px solid var(--line);
+    font-size: 10.5px;
+    color: var(--ink-faint);
+    font-style: italic;
+    line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+
+<div class="error-overlay" id="errorOverlay"></div>
+
+<div class="app">
+  <header>
+    <button class="menu-btn" id="menuBtn">☰</button>
+    <div class="logo">
+      <div class="logo-mark">🕋</div>
+      <div class="logo-text">
+        Manasik
+        <small>Hajj Companion</small>
+      </div>
+    </div>
+    <div class="header-spacer"></div>
+    <div class="header-controls">
+      <div class="status-pill" id="networkPill" title="Network status">
+        <span class="status-dot ok" id="networkDot"></span>
+        <span id="networkLabel">Online</span>
+      </div>
+      <div class="status-pill" id="swPill" title="Offline support">
+        <span class="status-dot" id="swDot"></span>
+        <span id="swLabel">Checking…</span>
+      </div>
+      <div class="progress-pill">
+        <span id="progressLabel">0 / 12</span>
+        <div class="progress-bar"><div id="progressFill" style="width:0%"></div></div>
+      </div>
+      <button class="lang-toggle" id="langToggle">العربية</button>
+    </div>
+  </header>
+
+  <main>
+    <aside class="sidebar" id="sidebar">
+      <div class="section-tabs" id="sectionTabs"></div>
+      <div class="sidebar-header">
+        <div class="sidebar-title" id="sidebarTitle">Rites of Hajj</div>
+        <div class="sidebar-subtitle" id="sidebarSub">Tap a rite to see it on the map</div>
+      </div>
+      <div class="ritual-list" id="sidebarContent"></div>
+      <div class="sidebar-footer" id="sidebarFooter">
+        <div class="cache-summary">
+          <strong id="cacheLabel">Offline Cache</strong>
+          <span id="cacheSize">—</span>
+        </div>
+        <div class="cache-actions">
+          <button class="cache-btn" id="refreshCacheBtn">Refresh</button>
+          <button class="cache-btn" id="clearCacheBtn">Clear</button>
+        </div>
+        <div class="download-banner" id="downloadBanner">
+          <strong>📥 Download offline maps</strong>
+          <span>~10–25MB · works without internet after</span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="map-wrap">
+      <!-- Real Leaflet map — shown when tiles load successfully -->
+      <div id="leafletMap"></div>
+
+      <!-- Schematic SVG fallback — visible by default; hidden if Leaflet succeeds -->
+      <div class="schematic" id="schematic">
+        <svg viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <pattern id="terrainDots" x="0" y="0" width="14" height="14" patternUnits="userSpaceOnUse">
+              <circle cx="2" cy="2" r="0.7" fill="#a89564" opacity="0.5"/>
+            </pattern>
+            <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur in="SourceAlpha" stdDeviation="3"/>
+              <feOffset dx="0" dy="2"/>
+              <feComponentTransfer><feFuncA type="linear" slope="0.3"/></feComponentTransfer>
+              <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+            <linearGradient id="mountain1" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stop-color="#a89564"/>
+              <stop offset="100%" stop-color="#c4ad7a"/>
+            </linearGradient>
+            <linearGradient id="mountain2" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stop-color="#b8a070"/>
+              <stop offset="100%" stop-color="#d0b884"/>
+            </linearGradient>
+          </defs>
+
+          <!-- Terrain texture -->
+          <rect width="1000" height="600" fill="url(#terrainDots)" opacity="0.5"/>
+
+          <!-- Far mountains -->
+          <path d="M 0 240 L 70 180 L 130 220 L 200 160 L 280 210 L 350 170 L 440 220 L 520 180 L 610 210 L 700 170 L 790 200 L 880 160 L 970 210 L 1000 195 L 1000 260 L 0 260 Z"
+                fill="url(#mountain2)" opacity="0.4"/>
+
+          <!-- Near mountains -->
+          <path d="M 0 380 L 60 310 L 120 360 L 180 290 L 240 340 L 310 280 L 380 330 L 0 600 Z"
+                fill="url(#mountain1)" opacity="0.55"/>
+          <path d="M 720 290 L 780 340 L 840 280 L 900 330 L 970 270 L 1000 310 L 1000 600 L 720 600 Z"
+                fill="url(#mountain1)" opacity="0.55"/>
+
+          <!-- Pilgrimage path: Makkah -> Mina -> Muzdalifah -> Arafat -->
+          <path id="hajjPath"
+                d="M 170 380 Q 290 380 400 380 T 620 410 T 870 460"
+                stroke="#8a7548" stroke-width="4" fill="none"
+                stroke-dasharray="8 6" stroke-linecap="round" opacity="0.65"/>
+
+          <!-- Distance labels -->
+          <g font-family="system-ui, sans-serif" font-size="11" fill="#6a5530" font-weight="500">
+            <text x="290" y="372" text-anchor="middle">~8 km</text>
+            <text x="510" y="392" text-anchor="middle">~3 km</text>
+            <text x="745" y="425" text-anchor="middle">~5 km</text>
+          </g>
+
+          <!-- Makkah area (city circle) -->
+          <circle cx="170" cy="380" r="62" fill="rgba(21,87,63,0.08)" stroke="#15573f" stroke-width="1.5" stroke-dasharray="3 3"/>
+          <text x="170" y="333" text-anchor="middle" font-family="system-ui,sans-serif" font-size="14" font-weight="700" fill="#0d3d2c">Makkah · مكة</text>
+
+          <!-- Mina zone -->
+          <rect x="350" y="345" width="180" height="80" rx="10"
+                fill="rgba(201,169,97,0.22)" stroke="#c9a961" stroke-width="2" stroke-dasharray="5 3"/>
+          <text x="440" y="392" text-anchor="middle" font-family="system-ui,sans-serif" font-size="15" font-weight="700" fill="#0d3d2c">Mina · منى</text>
+          <text x="440" y="415" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10" fill="#5a4a20">Valley of Tents</text>
+
+          <!-- Muzdalifah zone -->
+          <rect x="555" y="380" width="135" height="65" rx="10"
+                fill="rgba(201,169,97,0.22)" stroke="#c9a961" stroke-width="2" stroke-dasharray="5 3"/>
+          <text x="622" y="416" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#0d3d2c">Muzdalifah</text>
+          <text x="622" y="432" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="600" fill="#0d3d2c">مزدلفة</text>
+
+          <!-- Arafat zone -->
+          <rect x="765" y="420" width="195" height="110" rx="10"
+                fill="rgba(201,169,97,0.28)" stroke="#c9a961" stroke-width="2.5" stroke-dasharray="5 3"/>
+          <text x="862" y="478" text-anchor="middle" font-family="system-ui,sans-serif" font-size="16" font-weight="700" fill="#0d3d2c">Arafat · عرفات</text>
+          <text x="862" y="498" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10" fill="#5a4a20">Plain of Standing</text>
+
+          <!-- Compass rose -->
+          <g transform="translate(940, 70)" opacity="0.85">
+            <circle r="26" fill="white" stroke="#c9a961" stroke-width="2"/>
+            <path d="M 0 -20 L 5 0 L 0 20 L -5 0 Z" fill="#0d3d2c"/>
+            <path d="M -20 0 L 0 -5 L 20 0 L 0 5 Z" fill="#c9a961" opacity="0.5"/>
+            <circle r="2" fill="#0d3d2c"/>
+            <text y="-32" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0d3d2c">N</text>
+          </g>
+
+          <!-- Scale bar -->
+          <g transform="translate(40, 540)">
+            <rect width="120" height="6" fill="#0d3d2c"/>
+            <rect x="60" width="60" height="6" fill="white" stroke="#0d3d2c" stroke-width="1"/>
+            <text x="0" y="22" font-family="system-ui,sans-serif" font-size="10" fill="#0d3d2c" font-weight="600">0</text>
+            <text x="56" y="22" font-family="system-ui,sans-serif" font-size="10" fill="#0d3d2c" font-weight="600">2 km</text>
+            <text x="120" y="22" font-family="system-ui,sans-serif" font-size="10" fill="#0d3d2c" font-weight="600" text-anchor="end">4 km</text>
+          </g>
+
+          <!-- Title overlay -->
+          <text x="500" y="40" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#5a4a20" letter-spacing="3" opacity="0.7">THE HOLY SITES OF HAJJ</text>
+        </svg>
+
+        <!-- HTML site markers, positioned by JS over the SVG -->
+        <div id="siteMarkers"></div>
+      </div>
+
+      <div class="note-banner">
+        <strong>📍 Schematic view</strong>
+        Relative positions of the holy sites. Run the app from a local server to load real interactive maps.
+      </div>
+
+      <div class="qibla">
+        <div class="qibla-label" id="qiblaLabel">Qibla</div>
+        <div class="qibla-dial">
+          <span class="qibla-cardinal qibla-n">N</span>
+          <span class="qibla-cardinal qibla-s">S</span>
+          <span class="qibla-cardinal qibla-e">E</span>
+          <span class="qibla-cardinal qibla-w">W</span>
+          <div class="qibla-needle" id="qiblaNeedle"></div>
+        </div>
+        <div class="qibla-degrees" id="qiblaDeg">—°</div>
+        <div class="qibla-from" id="qiblaFrom">from your location</div>
+      </div>
+
+      <!-- Smart Suggestion Panel — location-aware ritual recommendation -->
+      <div class="smart-panel" id="smartPanel">
+        <div class="sp-mobile-summary" id="spMobileSummary">
+          <span class="sp-mobile-summary-icon">📍</span>
+          <div class="sp-mobile-summary-text">
+            <div class="sp-mobile-summary-loc" id="spMobileLoc">—</div>
+            <div class="sp-mobile-summary-rite" id="spMobileRite"></div>
+          </div>
+          <span class="sp-mobile-toggle">▼</span>
+        </div>
+        <div class="sp-row">
+          <div class="sp-label">
+            <span class="sp-status-dot" id="spDot"></span>
+            <span id="spLocLabel">Your Location</span>
+          </div>
+          <div class="sp-location-name" id="spLocName">Detecting…</div>
+          <div class="sp-location-detail" id="spLocDetail"></div>
+        </div>
+        <div class="sp-row" id="spSuggestRow" style="display:none;">
+          <div class="sp-label" id="spSuggestLabel">Suggested rite</div>
+          <div class="sp-suggest-name" id="spSuggestName"></div>
+          <div class="sp-suggest-detail" id="spSuggestDetail"></div>
+          <button class="sp-btn" id="spOpenBtn">Open details →</button>
+        </div>
+        <div class="sp-row">
+          <div class="sp-label" id="spTestLabel">Simulate location</div>
+          <select class="sp-select" id="spTestSelect"></select>
+          <button class="pick-btn" id="spPickBtn">📍 <span id="spPickBtnText">Pick on map</span></button>
+        </div>
+      </div>
+
+      <!-- Pick-on-map mode banner -->
+      <div class="pick-mode-banner" id="pickBanner">
+        <span id="pickBannerText">Tap anywhere on the map to set your location</span>
+        <button id="pickCancelBtn">Cancel</button>
+      </div>
+
+      <div class="info-card" id="infoCard" style="display:none;"></div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import * as ManasikCore from './js/core.js';
+import { zones, importantSites } from './js/geo-data.js';
+
+const {
+  haversineKm,
+  inZone,
+  qiblaBearing,
+  isValidLatLng,
+  lngLatToTile,
+  tilesForRegion,
+  formatBytes,
+} = ManasikCore;
+
+function getRecommendation(lat, lng) {
+  return ManasikCore.getRecommendation(lat, lng, zones, importantSites);
+}
+
+// Global error catcher — surfaces errors instead of hiding them
+window.addEventListener('error', (e) => {
+  const overlay = document.getElementById('errorOverlay');
+  if (overlay) {
+    overlay.style.display = 'block';
+    overlay.textContent = `⚠ ${e.message || 'Script error'} ${e.filename ? '· ' + e.filename.split('/').pop() : ''} ${e.lineno ? ':' + e.lineno : ''}`;
+  }
+});
+
+const i18n = {
+  en: {
+    title: 'Rites of Hajj', subtitle: 'Tap a rite to see it on the map',
+    qibla: 'Qibla', qiblaFrom: 'from your location',
+    markComplete: 'Mark Complete', markIncomplete: 'Mark Incomplete',
+    next: 'Next Rite', duaLabel: "Recommended Du'ā", descLabel: 'What to do',
+    stipulationLabel: 'Stipulation (optional)',
+    prohibitionsLabel: 'Prohibitions during Ihram',
+    allowedLabel: 'Permitted during Ihram',
+    generalLabel: 'For all pilgrims',
+    menLabel: 'For men',
+    womenLabel: 'For women',
+    sourceLabel: 'Source',
+    spLocLabel: 'Your Location',
+    spSuggestLabel: 'Suggested rite',
+    spTestLabel: 'Simulate location',
+    spOpenBtn: 'Open details →',
+    spDetecting: 'Detecting…',
+    spInZone: 'In {zone}',
+    spAtSite: 'At {site}',
+    spNearMakkah: '{km} km from Makkah',
+    spFarFromMakkah: '{km} km from Makkah',
+    spOutsideRegion: 'Outside the Hajj region',
+    spGetIhram: 'Travel to a Miqāt and enter Ihram before approaching Makkah.',
+    spApproaching: 'You are approaching the holy sites.',
+    realGPS: '📍 Use real GPS',
+    secPreparing: 'Preparing for Hajj',
+    secRites: 'Rites of Hajj',
+    secHelp: 'How to get Help',
+    secFAQ: 'Common Questions',
+    subPreparing: 'Checklist before you travel',
+    subRites: 'Tap a rite to see it on the map',
+    subHelp: 'Emergency numbers and resources',
+    subFAQ: 'Frequently asked questions',
+    callBtn: 'Call',
+    miqatDistance: 'km from Makkah',
+    miqatFor: 'For pilgrims from',
+    pickOnMap: 'Pick on map',
+    pickInstruction: 'Tap anywhere on the map to set your location',
+    pickCancel: 'Cancel',
+    customLocation: 'Custom location',
+    online: 'Online', offline: 'Offline',
+    swInstalling: 'Installing…', swReady: 'Offline Ready',
+    cacheLabel: 'Offline Cache',
+    cacheRefresh: 'Refresh', cacheClear: 'Clear',
+    dlPrompt: 'Download offline maps',
+    dlDescription: '~10–25MB · works without internet after',
+    dlInProgress: 'Downloading…',
+    dlComplete: '✓ Maps cached for offline use',
+    cleared: 'Caches cleared. Reload to re-install.',
+    swNotAvailable: 'Service worker not ready yet',
+    cachedTiles: 'tiles cached',
+  },
+  ar: {
+    title: 'مناسك الحج', subtitle: 'اضغط على المنسك لعرضه على الخريطة',
+    qibla: 'القبلة', qiblaFrom: 'من موقعك',
+    markComplete: 'وضع علامة كمكتمل', markIncomplete: 'إلغاء الإكمال',
+    next: 'المنسك التالي', duaLabel: 'الدعاء المستحب', descLabel: 'ما يُفعل',
+    stipulationLabel: 'الاشتراط (اختياري)',
+    prohibitionsLabel: 'محظورات الإحرام',
+    allowedLabel: 'ما يُباح في الإحرام',
+    generalLabel: 'لجميع الحجاج',
+    menLabel: 'للرجال',
+    womenLabel: 'للنساء',
+    sourceLabel: 'المصدر',
+    spLocLabel: 'موقعك',
+    spSuggestLabel: 'المنسك المقترح',
+    spTestLabel: 'محاكاة الموقع',
+    spOpenBtn: 'فتح التفاصيل →',
+    spDetecting: 'جارٍ التحديد…',
+    spInZone: 'في {zone}',
+    spAtSite: 'عند {site}',
+    spNearMakkah: '{km} كم من مكة',
+    spFarFromMakkah: '{km} كم من مكة',
+    spOutsideRegion: 'خارج منطقة الحج',
+    spGetIhram: 'انتقل إلى الميقات وادخل في الإحرام قبل الاقتراب من مكة.',
+    spApproaching: 'تقترب من المواقع المقدسة.',
+    realGPS: '📍 استخدم الموقع الحقيقي',
+    secPreparing: 'الاستعداد للحج',
+    secRites: 'مناسك الحج',
+    secHelp: 'كيف تحصل على المساعدة',
+    secFAQ: 'أسئلة شائعة',
+    subPreparing: 'قائمة التحقق قبل السفر',
+    subRites: 'اضغط على المنسك لعرضه على الخريطة',
+    subHelp: 'أرقام الطوارئ والمصادر',
+    subFAQ: 'الأسئلة الأكثر شيوعاً',
+    callBtn: 'اتصال',
+    miqatDistance: 'كم من مكة',
+    miqatFor: 'لحجاج',
+    pickOnMap: 'اختر على الخريطة',
+    pickInstruction: 'انقر في أي مكان على الخريطة لتحديد موقعك',
+    pickCancel: 'إلغاء',
+    customLocation: 'موقع مخصص',
+    online: 'متصل', offline: 'غير متصل',
+    swInstalling: 'جارٍ التثبيت…', swReady: 'جاهز دون اتصال',
+    cacheLabel: 'التخزين دون اتصال',
+    cacheRefresh: 'تحديث', cacheClear: 'مسح',
+    dlPrompt: 'تنزيل الخرائط للعمل دون اتصال',
+    dlDescription: '~١٠–٢٥ ميجابايت · يعمل دون إنترنت بعد التنزيل',
+    dlInProgress: 'جارٍ التنزيل…',
+    dlComplete: '✓ تم تخزين الخرائط دون اتصال',
+    cleared: 'تم مسح التخزين. أعد التحميل لإعادة التثبيت.',
+    swNotAvailable: 'العامل غير جاهز بعد',
+    cachedTiles: 'بلاطة مخزنة',
+  }
+};
+
+// Rituals — schemX/schemY are coordinates within the 1000x600 SVG.
+const rituals = [
+  { id: 'miqat', icon: '🚪', schemX: 50, schemY: 380,
+    name: { en: 'The Miqāt', ar: 'الميقات' },
+    locName: { en: 'Boundary points before Makkah', ar: 'حدود الإحرام' },
+    day: { en: 'Before approaching Makkah', ar: 'قبل دخول مكة' },
+    description: {
+      en: 'In honor of the Sacred House, the Prophet ﷺ specified five boundary points (Mawāqīt) around Makkah. Pilgrims must enter the state of Ihram before crossing one of these — or its aligned latitude when traveling by air. The Miqāt you use depends on the direction you are travelling from. Flights to Jeddah usually announce the timing of alignment.',
+      ar: 'تكريماً للبيت الحرام، حدد النبي ﷺ خمسة مواقيت حول مكة. يجب على الحجاج الإحرام قبل تجاوزها أو ما يحاذيها عند السفر جواً. ويعتمد الميقات الذي تستخدمه على اتجاه قدومك. وتُعلن رحلات جدة عادة وقت محاذاة الميقات.'
+    },
+    miqats: [
+      { name: { en: 'Dhul Hulayfah', ar: 'ذو الحليفة' },        lat: 24.4127, lng: 39.5828, distance: 420, audience: { en: 'People of Madinah & those passing through', ar: 'أهل المدينة ومن مرّ بها' } },
+      { name: { en: 'Al-Juḥfah (Rabigh)', ar: 'الجحفة (رابغ)' },  lat: 22.7917, lng: 39.0917, distance: 187, audience: { en: 'Egypt, Levant, North Africa, the West', ar: 'أهل مصر والشام والمغرب' } },
+      { name: { en: 'Qarn al-Manāzil', ar: 'قرن المنازل' },      lat: 21.6256, lng: 40.4828, distance: 94,  audience: { en: 'People of Najd, the Gulf, and those flying via UAE', ar: 'أهل نجد ودول الخليج' } },
+      { name: { en: 'Yalamlam', ar: 'يلملم' },                    lat: 20.5292, lng: 39.8417, distance: 115, audience: { en: 'Yemen, South Asia, Southeast Asia, Australia', ar: 'أهل اليمن وجنوب آسيا' } },
+      { name: { en: 'Dhāt ʿIrq', ar: 'ذات عرق' },                 lat: 21.9667, lng: 41.2333, distance: 92,  audience: { en: 'Iraq and surrounding regions', ar: 'أهل العراق ومن وراءها' } },
+    ],
+    source: {
+      en: 'Saudi Ministry of Hajj & Umrah — The Ihraam Guide for Pilgrims',
+      ar: 'وزارة الحج والعمرة — دليل الإحرام'
+    }
+  },
+  { id: 'ihram', icon: '<svg class="icon-svg" viewBox="0 0 48 30" xmlns="http://www.w3.org/2000/svg" style="fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round" aria-label="Pilgrims in Ihram"><circle cx="11" cy="6" r="3.5"/><path d="M3 28 C 3 19 6 15 11 15 C 16 15 19 19 19 28"/><path d="M6 17 L 19 24"/><path d="M36 2 C 30 2 28 7 28 12 L 28 19 C 28 21 29 21 30 21 L 42 21 C 43 21 44 21 44 19 L 44 12 C 44 7 42 2 36 2 Z"/><circle cx="36" cy="12" r="3"/><path d="M27 28 C 27 22 31 21 36 21 C 41 21 45 22 45 28"/></svg>', schemX: 130, schemY: 380,
+    name: { en: 'Ihram', ar: 'الإحرام' },
+    locName: { en: 'Sacred state of worship', ar: 'حالة الإحرام' },
+    day: { en: '8 Dhul Hijjah', ar: '٨ ذو الحجة' },
+    description: {
+      en: 'Ihram is the sacred state of worship for Hajj or Umrah — entered through sincere intention. At the designated Miqāt, declare your worship by saying "Labbayka Hajjan" (for Hajj) or "Labbayka Umratan" (for Umrah). It is Sunnah to perform ghusl (or wudhu) and pray two rak\'aat beforehand. Men wear two unstitched white cloths — the izaar wraps the lower body, the rida covers the top. Women wear loose, modest clothing without adornments. From the moment of intention, the prohibitions of Ihram apply.',
+      ar: 'الإحرام هو الحالة الشعائرية للحج أو العمرة، يُدخل فيها بنية صادقة. عند الميقات، أعلن نسكك قائلاً "لبيك حجاً" أو "لبيك عمرة". من السنة الاغتسال أو الوضوء وصلاة ركعتين قبله. يلبس الرجال إزاراً يلف أسفل البدن ورداءً يغطي الأعلى، أبيضين غير مخيطين. وتلبس النساء ما شاءت من ملابس فضفاضة محتشمة دون زينة. ومن لحظة عقد النية، تثبت محظورات الإحرام.'
+    },
+    dua: {
+      arabic: 'لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ، لَبَّيْكَ لَا شَرِيكَ لَكَ لَبَّيْكَ، إِنَّ الْحَمْدَ وَالنِّعْمَةَ لَكَ وَالْمُلْكَ، لَا شَرِيكَ لَكَ',
+      translit: 'Labbayk-Allāhumma labbayk, labbayka lā sharīka laka labbayk. Innal-ḥamda wan-niʿmata laka wal-mulk, lā sharīka lak',
+      meaning: {
+        en: 'Here I am, O Allah, here I am. Here I am, You have no partner, here I am. Truly all praise, favour and sovereignty are Yours. You have no partner. (Men recite aloud; women silently.)',
+        ar: 'لبيك اللهم لبيك، لبيك لا شريك لك لبيك، إن الحمد والنعمة لك والملك، لا شريك لك. (يجهر بها الرجال، وتُسرّ بها النساء.)'
+      }
+    },
+    stipulation: {
+      note: {
+        en: 'If you fear illness or some excuse may prevent completing the rituals, you may add this stipulation to your Talbiyah. If something then prevents you, you may leave Ihram without atonement.',
+        ar: 'إن خشيت من مرض أو عذر يمنعك من إتمام النسك، يجوز لك اشتراط ذلك مع التلبية. فإن مُنعت بعد ذلك، حللت من إحرامك دون فدية.'
+      },
+      arabic: 'إِنْ حَبَسَنِي حَابِسٌ فَمَحِلِّي حَيْثُ حَبَسْتَنِي',
+      translit: 'In ḥabasanī ḥābisun fa-maḥillī ḥaythu ḥabastanī',
+      meaning: {
+        en: 'If anything prevents me, then my place is where You prevented me.',
+        ar: 'إن منعني مانع، فمحلي حيث منعتني.'
+      }
+    },
+    prohibitions: {
+      general: {
+        en: ['Sexual relations', 'Entering a marriage contract', 'Hunting', 'Cutting hair or clipping nails', 'Applying perfume'],
+        ar: ['الجماع', 'عقد النكاح', 'الصيد', 'حلق الشعر وتقليم الأظافر', 'استعمال الطيب']
+      },
+      men: {
+        en: ['Covering the head', 'Wearing sewn or fitted clothing'],
+        ar: ['تغطية الرأس', 'لبس المخيط']
+      },
+      women: {
+        en: ['Covering the face (except when needed for modesty around non-mahram men)'],
+        ar: ['تغطية الوجه (إلا عند الحاجة للستر أمام الرجال الأجانب)']
+      }
+    },
+    allowed: {
+      en: ['Showering and bathing', 'Wearing glasses, rings, and a watch', 'Bandaging wounds', 'Wearing a belt or money pouch', 'Wearing sandals or shoes', 'Carrying a parasol for shade'],
+      ar: ['الاغتسال والاستحمام', 'لبس النظارات والخواتم والساعة', 'تضميد الجروح', 'لبس الحزام أو كيس النقود', 'لبس النعال أو الحذاء', 'حمل المظلة للاستظلال']
+    },
+    source: {
+      en: 'Saudi Ministry of Hajj & Umrah — The Ihraam Guide for Pilgrims',
+      ar: 'وزارة الحج والعمرة بالمملكة العربية السعودية — دليل الإحرام للحجاج'
+    }
+  },
+  { id: 'tawaf', icon: '🕋', schemX: 170, schemY: 380,
+    name: { en: 'Ṭawāf', ar: 'الطواف' },
+    locName: { en: 'The Kaaba', ar: 'الكعبة' },
+    day: { en: 'On arrival', ar: 'عند الوصول' },
+    description: { en: 'Seven circuits around the Kaaba in a counter-clockwise direction, beginning at the Black Stone. Men perform raml (brisk walking) in the first three circuits.', ar: 'سبعة أشواط حول الكعبة عكس عقارب الساعة، تبدأ من الحجر الأسود. يَرمُل الرجال في الأشواط الثلاثة الأولى.' },
+    dua: { arabic: 'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً', translit: 'Rabbanā ātinā fid-dunyā ḥasanah wa fil-ākhirati ḥasanah', meaning: { en: 'Our Lord, give us good in this world and good in the Hereafter.', ar: 'ربنا آتنا في الدنيا حسنة وفي الآخرة حسنة.' } }},
+  { id: 'sai', icon: '🚶', schemX: 200, schemY: 388,
+    name: { en: 'Saʿī', ar: 'السعي' },
+    locName: { en: 'Safa to Marwa', ar: 'بين الصفا والمروة' },
+    day: { en: 'After Tawaf', ar: 'بعد الطواف' },
+    description: { en: 'Walk seven times between Safa and Marwa, beginning at Safa. Commemorates Hagar\'s search for water for Ismaʿil.', ar: 'سبعة أشواط بين الصفا والمروة تبدأ من الصفا. يحيي سعي هاجر للبحث عن الماء لابنها إسماعيل.' },
+    dua: { arabic: 'إِنَّ الصَّفَا وَالْمَرْوَةَ مِن شَعَائِرِ اللَّهِ', translit: 'Inna-ṣ-Ṣafā wal-Marwata min shaʿāʾiri-llāh', meaning: { en: 'Indeed, Safa and Marwa are among the symbols of Allah.', ar: 'إن الصفا والمروة من شعائر الله.' } }},
+  { id: 'mina-1', icon: '⛺', schemX: 440, schemY: 380,
+    name: { en: 'Day of Tarwiyah — Mina', ar: 'يوم التروية — منى' },
+    locName: { en: 'Mina (Valley of Tents)', ar: 'منى' },
+    day: { en: '8 Dhul Hijjah', ar: '٨ ذو الحجة' },
+    description: { en: 'Travel to Mina after entering Ihram for Hajj. Spend the day and night in worship, performing five prayers shortened (Dhuhr through Fajr).', ar: 'انتقل إلى منى بعد الإحرام للحج. أمضِ اليوم والليلة في العبادة، وصلِّ خمس صلوات قصراً.' }},
+  { id: 'arafat', icon: '⛰️', schemX: 870, schemY: 470,
+    name: { en: 'Day of Arafah — Wuqūf', ar: 'يوم عرفة — الوقوف' },
+    locName: { en: 'Mount Arafat', ar: 'جبل عرفات' },
+    day: { en: '9 Dhul Hijjah', ar: '٩ ذو الحجة' },
+    description: { en: 'The greatest pillar of Hajj. Stand in the plain of Arafat from after Dhuhr until sunset, in supplication and remembrance. Missing this day invalidates Hajj.', ar: 'الركن الأعظم. قِف بعرفات من بعد الظهر حتى الغروب في الدعاء والذكر. من فاته فلا حج له.' },
+    dua: { arabic: 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ', translit: 'Lā ilāha illallāh waḥdahu lā sharīka lah, lahul-mulku wa lahul-ḥamd', meaning: { en: 'There is no god but Allah alone, no partner has He; His is the dominion and His is the praise.', ar: 'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد.' } }},
+  { id: 'muzdalifah', icon: '🌙', schemX: 622, schemY: 412,
+    name: { en: 'Muzdalifah', ar: 'مزدلفة' },
+    locName: { en: 'Muzdalifah — Mashʿar al-Haram', ar: 'مزدلفة' },
+    day: { en: 'Night of 9–10', ar: 'ليلة ٩–١٠' },
+    description: { en: 'After sunset at Arafat, travel to Muzdalifah. Combine Maghrib and ʿIshāʾ, spend the night in the open, and collect 49 or 70 pebbles.', ar: 'بعد غروب الشمس بعرفة، انتقل إلى مزدلفة. اجمع بين المغرب والعشاء وبت ليلتك والتقط الحصى.' }},
+  { id: 'rami-aqaba', icon: '🪨', schemX: 475, schemY: 372,
+    name: { en: 'Ramī al-ʿAqaba', ar: 'رمي العقبة' },
+    locName: { en: 'Jamrat al-ʿAqaba', ar: 'جمرة العقبة' },
+    day: { en: '10 Dhul Hijjah', ar: '١٠ ذو الحجة' },
+    description: { en: 'On the morning of the 10th, return to Mina and throw seven pebbles at the largest pillar. Say "Allāhu Akbar" with each throw.', ar: 'في صباح العاشر، عُد إلى منى وارمِ سبع حصيات عند الجمرة الكبرى مكبراً.' }},
+  { id: 'qurbani', icon: '🐑', schemX: 435, schemY: 395,
+    name: { en: 'Hady (Sacrifice)', ar: 'الهدي' },
+    locName: { en: 'Mina', ar: 'منى' },
+    day: { en: '10 Dhul Hijjah', ar: '١٠ ذو الحجة' },
+    description: { en: 'Sacrifice an animal as part of the Hajj rites. Most pilgrims arrange this through a licensed agency. Meat is distributed to those in need.', ar: 'اذبح أُضحية كجزء من المناسك. ويُنظم ذلك عادةً عبر وكالة معتمدة. ويُوزع اللحم على المحتاجين.' }},
+  { id: 'halq', icon: '✂️', schemX: 405, schemY: 395,
+    name: { en: 'Ḥalq or Taqṣīr', ar: 'الحلق أو التقصير' },
+    locName: { en: 'Mina', ar: 'منى' },
+    day: { en: '10 Dhul Hijjah', ar: '١٠ ذو الحجة' },
+    description: { en: 'Shave the head (Ḥalq is preferred) or trim hair. Women trim a fingertip\'s length. This completes the first stage of release from Ihram.', ar: 'الحلق (أفضل) أو التقصير. وتقص النساء قدر أنملة. التحلل الأول من الإحرام.' }},
+  { id: 'tawaf-ifada', icon: '🕋', schemX: 175, schemY: 372,
+    name: { en: 'Ṭawāf al-Ifāḍa', ar: 'طواف الإفاضة' },
+    locName: { en: 'The Kaaba', ar: 'الكعبة' },
+    day: { en: '10+ Dhul Hijjah', ar: '١٠+ ذو الحجة' },
+    description: { en: 'Return to Makkah and perform seven circuits of the Kaaba. A pillar of Hajj. Followed by Saʿī for Tamattuʿ pilgrims.', ar: 'ارجع إلى مكة وطف بالكعبة سبعة أشواط. ركن من أركان الحج. ويتبعه السعي للمتمتع.' }},
+  { id: 'tashreeq', icon: '🪨', schemX: 460, schemY: 372,
+    name: { en: 'Days of Tashrīq', ar: 'أيام التشريق' },
+    locName: { en: 'Jamarat', ar: 'الجمرات' },
+    day: { en: '11–13 Dhul Hijjah', ar: '١١–١٣ ذو الحجة' },
+    description: { en: 'Stay in Mina for 2–3 days. Each day after Dhuhr, stone all three pillars in order: small, middle, ʿAqaba.', ar: 'الإقامة بمنى يومين أو ثلاثة. ارمِ الجمرات الثلاث بعد الزوال بالترتيب: الصغرى ثم الوسطى ثم العقبة.' }},
+  { id: 'wada', icon: '👋', schemX: 165, schemY: 372,
+    name: { en: 'Ṭawāf al-Wadāʿ', ar: 'طواف الوداع' },
+    locName: { en: 'The Kaaba', ar: 'الكعبة' },
+    day: { en: 'Before departure', ar: 'قبل المغادرة' },
+    description: { en: 'The farewell Ṭawāf — the final act of Hajj. Seven circuits of the Kaaba just before leaving Makkah.', ar: 'آخر أعمال الحج. سبعة أشواط بالكعبة قبل مغادرة مكة.' }}
+];
+
+// ============================================================
+// LOCATION DATA (real-world coordinates per ritual)
+// ============================================================
+const ritualCoords = {
+  'miqat':        { lat: 24.4127, lng: 39.5828 }, // Dhul Hulayfah (primary Miqat for fly-to)
+  'ihram':        { lat: 21.4225, lng: 39.8262 }, // Default reference: Makkah area
+  'tawaf':        { lat: 21.4225, lng: 39.8262 }, // Kaaba
+  'sai':          { lat: 21.4209, lng: 39.8272 }, // Safa
+  'mina-1':       { lat: 21.4133, lng: 39.8933 }, // Mina
+  'arafat':       { lat: 21.3548, lng: 39.9847 }, // Mt Arafat
+  'muzdalifah':   { lat: 21.3833, lng: 39.9333 }, // Muzdalifah
+  'rami-aqaba':   { lat: 21.4233, lng: 39.8728 }, // Jamrat al-Aqaba
+  'qurbani':      { lat: 21.4133, lng: 39.8933 }, // Mina
+  'halq':         { lat: 21.4133, lng: 39.8933 }, // Mina
+  'tawaf-ifada':  { lat: 21.4225, lng: 39.8262 }, // Kaaba
+  'tashreeq':     { lat: 21.4232, lng: 39.8723 }, // Jamarat
+  'wada':         { lat: 21.4225, lng: 39.8262 }, // Kaaba
+};
+
+// zones & importantSites — imported from js/geo-data.js
+
+// Test locations for simulating GPS
+const testLocations = [
+  { id: 'kaaba',      label: { en: '🕋 In Makkah · al-Haram', ar: '🕋 في مكة · الحرم' },  lat: 21.4225, lng: 39.8262 },
+  { id: 'auto',       label: { en: '📍 Real GPS',              ar: '📍 الموقع الحقيقي' } },
+  { id: 'safa',       label: { en: 'Near Safa & Marwa',        ar: 'قرب الصفا والمروة' },  lat: 21.4209, lng: 39.8272 },
+  { id: 'mina',       label: { en: 'In Mina',                  ar: 'في منى' },              lat: 21.4133, lng: 39.8933 },
+  { id: 'arafat',     label: { en: 'At Arafat',                ar: 'في عرفات' },            lat: 21.3548, lng: 39.9847 },
+  { id: 'muzdalifah', label: { en: 'At Muzdalifah',            ar: 'في مزدلفة' },           lat: 21.3833, lng: 39.9333 },
+  { id: 'jamarat',    label: { en: 'At Jamarat',               ar: 'عند الجمرات' },         lat: 21.4232, lng: 39.8723 },
+  { id: 'jeddah',     label: { en: 'Jeddah airport',           ar: 'مطار جدة' },             lat: 21.6796, lng: 39.1565 },
+  { id: 'home',       label: { en: 'Outside Hajj region',      ar: 'خارج منطقة الحج' },     lat: -37.8136, lng: 144.9631 },
+];
+
+// ============================================================
+// APP SECTIONS (top-level navigation)
+// ============================================================
+const sections = [
+  { id: 'preparing', icon: '📋', labelKey: 'secPreparing', subKey: 'subPreparing' },
+  { id: 'rites',     icon: '🕋', labelKey: 'secRites',     subKey: 'subRites' },
+  { id: 'help',      icon: '🆘', labelKey: 'secHelp',      subKey: 'subHelp' },
+  { id: 'faq',       icon: '❓', labelKey: 'secFAQ',       subKey: 'subFAQ' },
+];
+
+// "Preparing for Hajj" — checklist categories
+const preparingItems = [
+  {
+    id: 'documents', icon: '📄',
+    title: { en: 'Documents & Visa', ar: 'الوثائق والتأشيرة' },
+    items: {
+      en: [
+        'Passport valid for at least 6 months past travel',
+        'Hajj visa (issued through approved agents)',
+        'Vaccination certificate (meningitis required)',
+        'Travel and health insurance documents',
+        'Photo copies of ID, passport, visa kept separately',
+        'Emergency contacts list — written, not just in phone',
+      ],
+      ar: [
+        'جواز سفر صالح لمدة ٦ أشهر على الأقل بعد السفر',
+        'تأشيرة الحج (تُصدر عبر وكلاء معتمدين)',
+        'شهادة التطعيم (التهاب السحايا إلزامي)',
+        'وثائق التأمين الصحي والسفر',
+        'نسخ مصورة من الهوية والجواز والتأشيرة',
+        'قائمة بأرقام الطوارئ مكتوبة لا في الهاتف فقط',
+      ]
+    }
+  },
+  {
+    id: 'health', icon: '⚕️',
+    title: { en: 'Health & Medical', ar: 'الصحة والطب' },
+    items: {
+      en: [
+        'Get a medical fitness check before travel',
+        'Pack regular medications with prescriptions, extra supply',
+        'Sunscreen, lip balm, hand cream for the heat',
+        'Anti-chafing balm (skin irritation is very common in Ihram)',
+        'Comfortable broken-in walking sandals',
+        'Small first-aid kit: plasters, painkillers, rehydration salts',
+      ],
+      ar: [
+        'فحص صحي قبل السفر',
+        'الأدوية المنتظمة مع الوصفات وكمية احتياطية',
+        'واقي الشمس وبلسم الشفاه وكريم اليدين',
+        'مرهم لمنع التهابات الجلد (شائعة في الإحرام)',
+        'نعال مشي مريحة ومجربة',
+        'حقيبة إسعافات أولية صغيرة',
+      ]
+    }
+  },
+  {
+    id: 'packing', icon: '🎒',
+    title: { en: 'What to Pack', ar: 'ماذا تحزم' },
+    items: {
+      en: [
+        'Two sets of Ihram for men (one to wear, one spare)',
+        'Modest loose clothing for women — white preferred',
+        'Belt with pouch for documents, phone, money',
+        'Lightweight prayer mat',
+        'Small backpack for daily essentials',
+        'Reusable water bottle',
+        'Power bank and charger',
+      ],
+      ar: [
+        'مجموعتان من الإحرام للرجال (واحدة احتياط)',
+        'ملابس فضفاضة محتشمة للنساء — يُفضل الأبيض',
+        'حزام بجيب للوثائق والهاتف والمال',
+        'سجادة صلاة خفيفة',
+        'حقيبة ظهر صغيرة للضروريات',
+        'زجاجة ماء قابلة لإعادة الاستخدام',
+        'باور بانك وشاحن',
+      ]
+    }
+  },
+  {
+    id: 'spiritual', icon: '🤲',
+    title: { en: 'Spiritual Preparation', ar: 'الاستعداد الروحي' },
+    items: {
+      en: [
+        'Renew sincere intention for Allah alone',
+        'Seek forgiveness from anyone you have wronged',
+        'Settle any outstanding debts',
+        'Learn the rites and du\'ās of Hajj',
+        'Write a will and arrange affairs at home',
+        'Increase voluntary prayer, charity, and Qur\'an',
+      ],
+      ar: [
+        'تجديد النية الخالصة لله',
+        'الاستحلال ممن ظلمت',
+        'سداد الديون',
+        'تعلّم المناسك وأدعية الحج',
+        'كتابة الوصية وترتيب الأمور',
+        'الإكثار من النوافل والصدقة والقرآن',
+      ]
+    }
+  },
+  {
+    id: 'financial', icon: '💰',
+    title: { en: 'Financial Planning', ar: 'التخطيط المالي' },
+    items: {
+      en: [
+        'Budget for package cost + 30% for extras',
+        'Carry cash in Saudi Riyals (small denominations)',
+        'Inform your bank of travel dates',
+        'Carry a second debit/credit card as backup',
+        'Set aside funds for sacrifice (Hady) if not in package',
+      ],
+      ar: [
+        'احسب تكلفة الباقة + ٣٠٪ للمصاريف الإضافية',
+        'احمل ريالات سعودية بفئات صغيرة',
+        'أبلغ البنك بمواعيد السفر',
+        'احمل بطاقة احتياطية ثانية',
+        'خصص مبلغ الهدي إن لم يكن ضمن الباقة',
+      ]
+    }
+  },
+];
+
+// "How to get Help" — emergency contacts (from Ministry guide page 32)
+const helpItems = [
+  { number: '911',       icon: '🚨', label: { en: 'Emergency & Security',          ar: 'الطوارئ والأمن' } },
+  { number: '937',       icon: '🏥', label: { en: 'Medical Consultations',          ar: 'الاستشارات والمعلومات الطبية' } },
+  { number: '920002814', icon: '☎️', label: { en: 'Ministry of Hajj & Umrah',      ar: 'وزارة الحج والعمرة' } },
+  { number: '1966',      icon: '🕌', label: { en: 'Grand Mosque & Prophet\'s Mosque', ar: 'الحرمين الشريفين' } },
+  { number: '997',       icon: '🚑', label: { en: 'Saudi Red Crescent',             ar: 'الهلال الأحمر السعودي' } },
+];
+
+const helpTips = {
+  en: [
+    'Always wear your group ID bracelet — it has your guide\'s contact.',
+    'Take a photo of your tent number / hotel name on arrival.',
+    'Agree on a meeting point with your group in case you get separated.',
+    'Keep one paper copy of your passport separately from the original.',
+  ],
+  ar: [
+    'احرص على ارتداء سوار التعريف الخاص بمجموعتك — يحوي رقم المرشد.',
+    'صوّر رقم خيمتك أو اسم فندقك فور الوصول.',
+    'اتفقوا على نقطة لقاء مع المجموعة في حال الانفصال.',
+    'احفظ نسخة ورقية من الجواز بعيداً عن الأصل.',
+  ]
+};
+
+// "Common Questions" — FAQs about Hajj
+const faqItems = [
+  {
+    q: { en: 'What happens if I miss the Day of Arafah?', ar: 'ماذا لو فاتني يوم عرفة؟' },
+    a: {
+      en: 'Standing at Arafat (Wuqūf) is the greatest pillar of Hajj. The Prophet ﷺ said: "Hajj is Arafah." If you miss it — being present in Arafat on the 9th of Dhul Hijjah between Dhuhr time and dawn of the next day — your Hajj is invalid and you must make it up the following year, along with an offering.',
+      ar: 'الوقوف بعرفة أعظم ركن في الحج. قال النبي ﷺ: "الحج عرفة". من فاته الوقوف بعرفة في يوم التاسع من ذي الحجة بين الزوال وفجر اليوم التالي، بطل حجه ولزمه القضاء في العام التالي مع الهدي.'
+    }
+  },
+  {
+    q: { en: 'What are the three types of Hajj?', ar: 'ما أنواع الحج الثلاثة؟' },
+    a: {
+      en: 'Tamattuʿ — perform Umrah first, exit Ihram, then enter Ihram again for Hajj on the 8th (most common, requires Hady). Qirān — combine Umrah and Hajj in one Ihram (requires Hady). Ifrād — Hajj only, no Umrah combined (no Hady required).',
+      ar: 'التمتع — عمرة أولاً ثم تحلل ثم إحرام بالحج في الثامن (الأكثر شيوعاً، يلزمه هدي). القران — جمع العمرة والحج بإحرام واحد (يلزمه هدي). الإفراد — الحج وحده دون عمرة (لا يلزمه هدي).'
+    }
+  },
+  {
+    q: { en: 'Can I perform Hajj on behalf of someone else?', ar: 'هل يجوز أن أحج عن غيري؟' },
+    a: {
+      en: 'Yes — for a deceased person, or for a living person who is permanently unable due to age or illness. But you must have already performed your own obligatory Hajj first. Say "Labbayka ʿan [name]" at the start of your Talbiyah.',
+      ar: 'نعم — يجوز عن الميت أو عن الحي العاجز الذي لا يُرجى برؤه. ولكن يشترط أن تكون قد حججت عن نفسك أولاً. قل عند بدء التلبية "لبيك عن فلان".'
+    }
+  },
+  {
+    q: { en: 'What if I accidentally break a prohibition of Ihram?', ar: 'ماذا لو فعلت محظوراً من محظورات الإحرام؟' },
+    a: {
+      en: 'If done accidentally, out of forgetfulness, or out of ignorance — there is no expiation. If done deliberately, you must offer expiation: a sacrifice of a sheep, or feeding six poor people, or fasting three days. Sexual relations before the first Tahallul invalidates the Hajj.',
+      ar: 'إن كان نسياناً أو جهلاً أو خطأ فلا فدية. وإن كان عمداً فعليه الفدية: ذبح شاة، أو إطعام ستة مساكين، أو صيام ثلاثة أيام. والجماع قبل التحلل الأول يفسد الحج.'
+    }
+  },
+  {
+    q: { en: 'Can women perform Hajj without a mahram?', ar: 'هل يجوز للمرأة الحج بدون محرم؟' },
+    a: {
+      en: 'Saudi Arabia now permits women aged 18+ to perform Hajj or Umrah in a verified group without a mahram. Scholarly opinions still differ on this — many recommend travelling with a mahram if possible. Consult a trusted scholar for your circumstances.',
+      ar: 'تسمح المملكة العربية السعودية الآن للنساء فوق ١٨ عاماً بأداء الحج أو العمرة في مجموعة موثوقة دون محرم. وقد اختلفت آراء العلماء في ذلك، ويُستحسن السفر مع محرم إن أمكن. استشر عالماً ثقة في وضعك.'
+    }
+  },
+  {
+    q: { en: 'When is Hajj each year?', ar: 'متى موعد الحج كل عام؟' },
+    a: {
+      en: 'Hajj takes place on the 8th–13th of Dhul Hijjah, the last month of the Islamic (Hijri) lunar calendar. Because the lunar calendar shifts about 11 days earlier each Gregorian year, Hajj dates move through the seasons over a ~33-year cycle.',
+      ar: 'الحج في ٨–١٣ ذي الحجة، آخر شهور التقويم الهجري القمري. ولأن التقويم القمري يتقدم نحو ١١ يوماً كل عام ميلادي، فإن مواعيد الحج تتنقل بين الفصول خلال دورة تستغرق نحو ٣٣ سنة.'
+    }
+  },
+];
+
+const state = {
+  lang: 'en',
+  activeSection: 'rites',
+  activeRitualId: 'tawaf',
+  activePrepId: null,
+  activeFaqId: null,
+  completed: new Set(),
+  userLocation: null,         // {lat, lng, source: 'gps' | 'test' | 'fallback'}
+  testLocationId: 'kaaba',
+  mapMode: 'schematic',       // 'leaflet' or 'schematic'
+  pickMode: false,
+  leafletMap: null,
+  leafletMarkers: {},
+  userMarker: null,
+  lastFlownRitualId: null,
+  swReady: false,
+  downloading: false,
+  swRegistration: null,
+};
+
+function t(key) { return i18n[state.lang][key]; }
+function getRitual(id) { return rituals.find(r => r.id === id); }
+
+// ============================================================
+// SVG MARKERS
+// ============================================================
+function renderSiteMarkers() {
+  const container = document.getElementById('siteMarkers');
+  container.innerHTML = '';
+  // Group by location to avoid stacking
+  const groups = {};
+  rituals.forEach(r => {
+    const key = `${r.schemX},${r.schemY}`;
+    if (!groups[key]) groups[key] = { x: r.schemX, y: r.schemY, items: [] };
+    groups[key].items.push(r);
+  });
+
+  Object.values(groups).forEach(g => {
+    // Use the highest-priority ritual at this location as the visible marker
+    const active = g.items.find(r => r.id === state.activeRitualId);
+    const display = active || g.items[0];
+
+    const el = document.createElement('div');
+    el.className = 'site-marker' + (active ? ' active' : '');
+    el.style.left = `${(g.x / 1000) * 100}%`;
+    el.style.top = `${(g.y / 600) * 100}%`;
+    el.innerHTML = `
+      <div class="site-marker-pin"><span>${display.icon}</span></div>
+      <div class="site-marker-label">${display.locName[state.lang]}</div>
+    `;
+    el.addEventListener('click', () => {
+      state.activeRitualId = display.id;
+      render();
+    });
+    container.appendChild(el);
+  });
+}
+
+function updateQibla() {
+  const loc = state.userLocation;
+  if (!loc) return;
+  const b = qiblaBearing(loc.lat, loc.lng);
+  document.getElementById('qiblaNeedle').style.transform = `translate(-50%, -100%) rotate(${b}deg)`;
+  document.getElementById('qiblaDeg').textContent = `${Math.round(b)}°`;
+  const labelText = loc.label || (state.lang === 'ar' ? 'موقعك' : 'your location');
+  document.getElementById('qiblaFrom').textContent = state.lang === 'ar' ? `من ${labelText}` : `from ${labelText}`;
+}
+
+// ============================================================
+// LEAFLET MAP — attempts to load real tiles; falls back to schematic
+// ============================================================
+function initLeaflet() {
+  if (typeof L === 'undefined') {
+    console.warn('Leaflet not loaded — using schematic');
+    return;
+  }
+  try {
+    const map = L.map('leafletMap', {
+      center: [21.4225, 39.8262],
+      zoom: 11,
+      minZoom: 7,
+      maxZoom: 19,
+      zoomControl: true,
+      attributionControl: true,
+      scrollWheelZoom: true,
+      touchZoom: true,
+      doubleClickZoom: true,
+      boxZoom: true,
+      maxBounds: [[18.5, 37.5], [26.0, 43.0]],
+      maxBoundsViscosity: 0.3,
+    });
+    state.leafletMap = map;
+
+    // Pick-on-map handler: any map click while pickMode is on sets location
+    map.on('click', (e) => {
+      if (state.pickMode) {
+        handleMapPick(e.latlng.lat, e.latlng.lng);
+      }
+    });
+
+    let tilesLoaded = 0, tileErrors = 0;
+    const tiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', {
+      subdomains: 'abcd',
+      minZoom: 2,
+      maxZoom: 19,
+      attribution: '© OpenStreetMap © CARTO',
+      crossOrigin: true,
+    });
+    tiles.on('tileload', () => {
+      tilesLoaded++;
+      if (tilesLoaded === 1) switchToLeaflet();
+    });
+    tiles.on('tileerror', () => { tileErrors++; });
+    tiles.addTo(map);
+
+    // Zone rectangles
+    zones.forEach(z => {
+      const b = z.bounds;
+      L.rectangle([[b.south, b.west], [b.north, b.east]], {
+        color: '#c9a961', weight: 2, dashArray: '5,3',
+        fillColor: '#c9a961', fillOpacity: 0.18,
+      }).addTo(map).bindTooltip(z.name.en, { permanent: false, direction: 'top' });
+    });
+
+    // Ritual pin markers (skip miqat — it has multiple sub-points handled below)
+    const seenCoords = new Set();
+    rituals.forEach(r => {
+      if (r.id === 'miqat') return;
+      const c = ritualCoords[r.id];
+      if (!c) return;
+      const key = `${c.lat},${c.lng}`;
+      if (seenCoords.has(key)) return;
+      seenCoords.add(key);
+
+      const html = `<div class="leaflet-ritual-pin" data-rid="${r.id}"><span>${r.icon}</span></div>`;
+      const icon = L.divIcon({
+        className: 'leaflet-ritual-icon',
+        html,
+        iconSize: [32, 32],
+        iconAnchor: [16, 32],
+      });
+      const marker = L.marker([c.lat, c.lng], { icon })
+        .addTo(map)
+        .on('click', () => {
+          state.activeSection = 'rites';
+          state.activeRitualId = r.id;
+          render();
+        });
+      state.leafletMarkers[r.id] = marker;
+    });
+
+    // Miqat boundary pins — five distinct points around Makkah
+    const miqatRitual = rituals.find(r => r.id === 'miqat');
+    if (miqatRitual && miqatRitual.miqats) {
+      miqatRitual.miqats.forEach((m, idx) => {
+        const icon = L.divIcon({
+          className: 'leaflet-miqat-icon',
+          html: `<div class="leaflet-miqat-pin"><span>${idx + 1}</span></div>`,
+          iconSize: [22, 22],
+          iconAnchor: [11, 11],
+        });
+        L.marker([m.lat, m.lng], { icon })
+          .addTo(map)
+          .bindTooltip(`<div class="leaflet-miqat-label"><b>${m.name.en}</b><br>${m.distance} km · ${m.audience.en}</div>`, { offset: [12, 0], direction: 'right' })
+          .on('click', () => {
+            state.activeSection = 'rites';
+            state.activeRitualId = 'miqat';
+            render();
+          });
+      });
+    }
+
+    // Fallback timeout — if tiles don't load, stay with schematic
+    setTimeout(() => {
+      if (tilesLoaded < 1) {
+        console.warn('Map tiles blocked or failed — staying with schematic view');
+      }
+    }, 6000);
+  } catch (e) {
+    console.error('Leaflet init failed:', e);
+  }
+}
+
+function refreshMapZoomLimits() {
+  const map = state.leafletMap;
+  if (!map) return;
+  map.setMinZoom(7);
+  map.setMaxZoom(19);
+}
+
+function safeMapView(lat, lng, zoom, options = {}) {
+  const map = state.leafletMap;
+  if (!map || !isValidLatLng(lat, lng)) return;
+  const center = map.getCenter();
+  const size = map.getSize();
+  if (size.x <= 0 || size.y <= 0 || !isValidLatLng(center.lat, center.lng)) {
+    map.setView([lat, lng], zoom);
+    return;
+  }
+  map.flyTo([lat, lng], zoom, options);
+}
+
+function switchToLeaflet() {
+  state.mapMode = 'leaflet';
+  const lf = document.getElementById('leafletMap');
+  const sc = document.getElementById('schematic');
+  const nb = document.querySelector('.note-banner');
+  if (lf) lf.classList.add('active');
+  if (sc) sc.style.display = 'none';
+  if (nb) nb.style.display = 'none';
+  if (state.leafletMap) {
+    requestAnimationFrame(() => {
+      state.leafletMap.invalidateSize();
+      requestAnimationFrame(() => {
+        state.leafletMap.invalidateSize();
+        refreshMapZoomLimits();
+        flyToActive(true);
+        if (state.userLocation) updateUserMarker();
+      });
+    });
+  } else if (state.userLocation) {
+    updateUserMarker();
+  }
+}
+
+function highlightActivePin() {
+  Object.entries(state.leafletMarkers).forEach(([id, m]) => {
+    const el = m.getElement()?.querySelector('.leaflet-ritual-pin');
+    if (el) el.classList.toggle('active', id === state.activeRitualId);
+  });
+}
+
+function flyToActive(force = false) {
+  if (state.mapMode !== 'leaflet' || !state.leafletMap) return;
+  highlightActivePin();
+  if (!force && state.lastFlownRitualId === state.activeRitualId) return;
+  state.lastFlownRitualId = state.activeRitualId;
+
+  if (state.activeRitualId === 'miqat') {
+    const miqatRitual = rituals.find(r => r.id === 'miqat');
+    if (miqatRitual && miqatRitual.miqats) {
+      const latlngs = miqatRitual.miqats
+        .map(m => [m.lat, m.lng])
+        .filter(([lat, lng]) => isValidLatLng(lat, lng));
+      latlngs.push([21.4225, 39.8262]);
+      if (latlngs.length) {
+        state.leafletMap.fitBounds(latlngs, { padding: [30, 30], maxZoom: 10 });
+      }
+    }
+    return;
+  }
+  const c = ritualCoords[state.activeRitualId];
+  if (!c || !isValidLatLng(c.lat, c.lng)) return;
+  const zoom = ['arafat', 'muzdalifah', 'mina-1'].includes(state.activeRitualId) ? 14 : 16;
+  safeMapView(c.lat, c.lng, zoom, { duration: 1.2 });
+}
+
+function updateUserMarker() {
+  if (!state.leafletMap || !state.userLocation) return;
+  const { lat, lng } = state.userLocation;
+  if (!isValidLatLng(lat, lng)) return;
+  if (state.userMarker) {
+    state.userMarker.setLatLng([lat, lng]);
+  } else {
+    const icon = L.divIcon({
+      className: 'leaflet-user-icon',
+      html: '<div class="leaflet-user-pin"></div>',
+      iconSize: [16, 16],
+      iconAnchor: [8, 8],
+    });
+    state.userMarker = L.marker([lat, lng], { icon, interactive: false }).addTo(state.leafletMap);
+  }
+}
+
+// ============================================================
+// SMART SUGGESTION PANEL
+// ============================================================
+function renderSmartPanel() {
+  if (!state.userLocation) {
+    document.getElementById('spLocName').textContent = t('spDetecting');
+    document.getElementById('spLocDetail').textContent = '';
+    document.getElementById('spSuggestRow').style.display = 'none';
+    document.getElementById('spDot').className = 'sp-status-dot';
+    document.getElementById('spMobileLoc').textContent = t('spDetecting');
+    document.getElementById('spMobileRite').textContent = '';
+    return;
+  }
+  const { lat, lng } = state.userLocation;
+  const rec = getRecommendation(lat, lng);
+  const dot = document.getElementById('spDot');
+  const locName = document.getElementById('spLocName');
+  const locDetail = document.getElementById('spLocDetail');
+  const sRow = document.getElementById('spSuggestRow');
+  const sName = document.getElementById('spSuggestName');
+  const sDetail = document.getElementById('spSuggestDetail');
+  const mLoc = document.getElementById('spMobileLoc');
+  const mRite = document.getElementById('spMobileRite');
+
+  dot.className = `sp-status-dot ${rec.status}`;
+
+  let locText = '';
+  if (rec.status === 'in-zone') {
+    locText = t('spInZone').replace('{zone}', rec.zone.name[state.lang]);
+    locDetail.textContent = state.lang === 'ar' ? 'داخل منطقة المنسك' : 'Inside the ritual zone';
+  } else if (rec.status === 'at-site') {
+    locText = t('spAtSite').replace('{site}', rec.site.name[state.lang]);
+    locDetail.textContent = `${rec.distance.toFixed(2)} km`;
+  } else if (rec.status === 'near') {
+    locText = t('spNearMakkah').replace('{km}', rec.distance.toFixed(1));
+    locDetail.textContent = t('spApproaching');
+  } else {
+    if (rec.distance > 1000) locText = t('spOutsideRegion');
+    else locText = t('spFarFromMakkah').replace('{km}', rec.distance.toFixed(0));
+    locDetail.textContent = t('spGetIhram');
+  }
+  locName.textContent = locText;
+  mLoc.textContent = locText;
+
+  const ritual = getRitual(rec.ritualId);
+  if (ritual) {
+    sRow.style.display = 'block';
+    sName.innerHTML = `<span class="sp-suggest-icon">${ritual.icon}</span>${ritual.name[state.lang]}`;
+    sDetail.textContent = ritual.day[state.lang] + ' · ' + ritual.locName[state.lang];
+    mRite.textContent = `${t('spSuggestLabel')}: ${ritual.name[state.lang]}`;
+  } else {
+    sRow.style.display = 'none';
+    mRite.textContent = '';
+  }
+}
+
+// ============================================================
+// PICK-ON-MAP MODE
+// ============================================================
+function startPickMode() {
+  state.pickMode = true;
+  document.querySelector('.map-wrap').classList.add('pick-mode');
+  document.getElementById('pickBanner').classList.add('active');
+  document.getElementById('pickBannerText').textContent = t('pickInstruction');
+  document.getElementById('pickCancelBtn').textContent = t('pickCancel');
+  // Collapse the smart panel on mobile so the map is fully visible
+  document.getElementById('smartPanel').classList.remove('expanded');
+  // Close sidebar on mobile
+  if (window.innerWidth <= 768) {
+    document.getElementById('sidebar').classList.remove('open');
+  }
+}
+
+function stopPickMode() {
+  state.pickMode = false;
+  document.querySelector('.map-wrap').classList.remove('pick-mode');
+  document.getElementById('pickBanner').classList.remove('active');
+}
+
+function handleMapPick(lat, lng) {
+  if (!state.pickMode) return;
+  state.testLocationId = 'custom';
+  const label = state.lang === 'ar' ? 'موقع مخصص' : 'Custom location';
+  setLocation(lat, lng, 'test', label);
+  stopPickMode();
+  // Update the dropdown to reflect "custom" (we don't add it permanently to the list,
+  // just clear the selection visually by setting to a non-existent value)
+  const sel = document.getElementById('spTestSelect');
+  // Insert or update a 'custom' option at the top
+  let customOpt = sel.querySelector('option[value="custom"]');
+  if (!customOpt) {
+    customOpt = document.createElement('option');
+    customOpt.value = 'custom';
+    sel.insertBefore(customOpt, sel.firstChild);
+  }
+  customOpt.textContent = `📌 ${label} (${lat.toFixed(3)}, ${lng.toFixed(3)})`;
+  sel.value = 'custom';
+}
+
+function populateTestSelect() {
+  const sel = document.getElementById('spTestSelect');
+  sel.innerHTML = testLocations.map(t =>
+    `<option value="${t.id}">${t.label[state.lang]}</option>`
+  ).join('');
+  sel.value = state.testLocationId;
+}
+
+function setLocation(lat, lng, source, label) {
+  state.userLocation = { lat, lng, source, label };
+  renderSmartPanel();
+  updateQibla();
+  updateUserMarker();
+}
+
+function handleTestLocationChange(id) {
+  state.testLocationId = id;
+  if (id === 'auto') {
+    requestRealGPS();
+  } else {
+    const loc = testLocations.find(t => t.id === id);
+    if (loc) setLocation(loc.lat, loc.lng, 'test', loc.label[state.lang]);
+  }
+}
+
+function requestRealGPS() {
+  if (!navigator.geolocation) {
+    // Fallback to Melbourne
+    setLocation(-37.8136, 144.9631, 'fallback', 'Melbourne');
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos => setLocation(pos.coords.latitude, pos.coords.longitude, 'gps',
+                       state.lang === 'ar' ? 'موقعك' : 'your location'),
+    () => setLocation(-37.8136, 144.9631, 'fallback', 'Melbourne'),
+    { timeout: 4000, enableHighAccuracy: false }
+  );
+}
+
+// ============================================================
+// SIDEBAR
+// ============================================================
+function renderSectionTabs() {
+  const tabs = document.getElementById('sectionTabs');
+  tabs.innerHTML = sections.map(s => `
+    <button class="section-tab ${s.id === state.activeSection ? 'active' : ''}" data-section="${s.id}">
+      <span class="section-tab-icon">${s.icon}</span>
+      <span>${t(s.labelKey)}</span>
+    </button>
+  `).join('');
+  tabs.querySelectorAll('.section-tab').forEach(el => {
+    el.addEventListener('click', () => {
+      state.activeSection = el.dataset.section;
+      // Hide info card when switching to non-rites sections (will be repopulated by selection)
+      document.getElementById('infoCard').style.display = 'none';
+      render();
+    });
+  });
+}
+
+function renderSidebar() {
+  renderSectionTabs();
+  const sec = sections.find(s => s.id === state.activeSection);
+  document.getElementById('sidebarTitle').textContent = t(sec.labelKey);
+  document.getElementById('sidebarSub').textContent = t(sec.subKey);
+  if (state.activeSection === 'rites') renderRitesList();
+  else if (state.activeSection === 'preparing') renderPreparingList();
+  else if (state.activeSection === 'help') renderHelpList();
+  else if (state.activeSection === 'faq') renderFaqList();
+}
+
+function renderRitesList() {
+  const list = document.getElementById('sidebarContent');
+  list.innerHTML = rituals.map((r, i) => {
+    const isActive = r.id === state.activeRitualId;
+    const isDone = state.completed.has(r.id);
+    return `
+      <div class="ritual-item ${isActive ? 'active' : ''} ${isDone ? 'completed' : ''}" data-id="${r.id}">
+        <div class="ritual-number"><span>${i + 1}</span></div>
+        <div class="ritual-content">
+          <div class="ritual-name">${r.name[state.lang]}</div>
+          ${state.lang === 'en' ? `<div class="ritual-arabic">${r.name.ar}</div>` : ''}
+          <div class="ritual-meta">
+            <span class="ritual-day">${r.day[state.lang]}</span>
+            <span>${typeof r.icon === 'string' && r.icon.startsWith('<svg') ? r.icon : r.icon} ${r.locName[state.lang]}</span>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+  list.querySelectorAll('.ritual-item').forEach(el => {
+    el.addEventListener('click', () => {
+      state.activeRitualId = el.dataset.id;
+      render();
+      if (window.innerWidth <= 768) document.getElementById('sidebar').classList.remove('open');
+    });
+  });
+}
+
+function renderPreparingList() {
+  const list = document.getElementById('sidebarContent');
+  list.innerHTML = `<div class="content-list">${preparingItems.map(p => `
+    <div class="content-item ${p.id === state.activePrepId ? 'active' : ''}" data-pid="${p.id}">
+      <div class="content-icon">${p.icon}</div>
+      <div class="content-text">
+        <div class="content-title">${p.title[state.lang]}</div>
+        <div class="content-sub">${p.items[state.lang].length} ${state.lang === 'ar' ? 'عناصر' : 'items'}</div>
+      </div>
+    </div>`).join('')}</div>`;
+  list.querySelectorAll('.content-item').forEach(el => {
+    el.addEventListener('click', () => {
+      state.activePrepId = el.dataset.pid;
+      renderPreparingDetail();
+      render();
+    });
+  });
+}
+
+function renderHelpList() {
+  const list = document.getElementById('sidebarContent');
+  list.innerHTML = helpItems.map(h => `
+    <div class="help-contact">
+      <div class="help-icon">${h.icon}</div>
+      <div class="help-detail">
+        <div class="help-label">${h.label[state.lang]}</div>
+        <div class="help-number">${h.number}</div>
+      </div>
+      <a class="help-call-btn" href="tel:${h.number}">${t('callBtn')}</a>
+    </div>
+  `).join('') + `
+    <div class="help-tips">
+      <div class="help-tips-title">${state.lang === 'ar' ? 'نصائح مهمة' : 'Helpful tips'}</div>
+      <ul class="help-tips-list">${helpTips[state.lang].map(tip => `<li>${tip}</li>`).join('')}</ul>
+    </div>
+  `;
+}
+
+function renderFaqList() {
+  const list = document.getElementById('sidebarContent');
+  list.innerHTML = faqItems.map((f, i) => `
+    <div class="faq-item ${i === state.activeFaqId ? 'open' : ''}" data-fid="${i}">
+      <div class="faq-q">
+        <span>${f.q[state.lang]}</span>
+        <span class="faq-q-arrow">▼</span>
+      </div>
+      <div class="faq-a">${f.a[state.lang]}</div>
+    </div>
+  `).join('');
+  list.querySelectorAll('.faq-item').forEach(el => {
+    el.querySelector('.faq-q').addEventListener('click', () => {
+      const idx = Number(el.dataset.fid);
+      state.activeFaqId = (state.activeFaqId === idx) ? null : idx;
+      renderFaqList();
+    });
+  });
+}
+
+function renderPreparingDetail() {
+  const p = preparingItems.find(x => x.id === state.activePrepId);
+  if (!p) return;
+  const card = document.getElementById('infoCard');
+  card.style.display = 'block';
+  card.innerHTML = `
+    <div class="info-header">
+      <div class="info-icon">${p.icon}</div>
+      <div class="info-title">
+        <h3>${p.title[state.lang]}</h3>
+        <small>${state.lang === 'ar' ? 'الاستعداد للحج' : 'Preparing for Hajj'}</small>
+      </div>
+      <button class="info-close" id="infoClose">×</button>
+    </div>
+    <div class="info-body">
+      <ul class="allowed-list">${p.items[state.lang].map(item => `<li>${item}</li>`).join('')}</ul>
+    </div>
+  `;
+  document.getElementById('infoClose').onclick = () => card.style.display = 'none';
+}
+
+function renderInfoCard() {
+  if (state.activeSection !== 'rites') return;
+  const r = getRitual(state.activeRitualId); if (!r) return;
+  const card = document.getElementById('infoCard');
+  const isDone = state.completed.has(r.id);
+  card.style.display = 'block';
+
+  let body = `
+      <div class="info-section">
+        <div class="info-label">${t('descLabel')}</div>
+        <div class="info-text">${r.description[state.lang]}</div>
+      </div>`;
+
+  if (r.miqats) {
+    body += `
+      <div class="info-section">
+        <div class="info-label">${state.lang === 'ar' ? 'المواقيت الخمسة' : 'The Five Miqāts'}</div>
+        <ul class="miqat-list">${r.miqats.map(m => `
+          <li class="miqat-item">
+            <div class="miqat-name">${m.name[state.lang]}</div>
+            <div class="miqat-dist">${m.distance} ${t('miqatDistance')}</div>
+            <div class="miqat-audience">${t('miqatFor')}: ${m.audience[state.lang]}</div>
+          </li>
+        `).join('')}</ul>
+      </div>`;
+  }
+
+  if (r.dua) {
+    body += `
+      <div class="info-section">
+        <div class="info-label">${t('duaLabel')}</div>
+        <div class="dua-box">
+          <div class="dua-arabic">${r.dua.arabic}</div>
+          <div class="dua-translit">${r.dua.translit}</div>
+          <div class="dua-meaning">"${r.dua.meaning[state.lang]}"</div>
+        </div>
+      </div>`;
+  }
+
+  if (r.stipulation) {
+    body += `
+      <div class="info-section">
+        <div class="info-label">${t('stipulationLabel')}</div>
+        <div class="info-text" style="margin-bottom:8px;font-size:12px;">${r.stipulation.note[state.lang]}</div>
+        <div class="dua-box">
+          <div class="dua-arabic">${r.stipulation.arabic}</div>
+          <div class="dua-translit">${r.stipulation.translit}</div>
+          <div class="dua-meaning">"${r.stipulation.meaning[state.lang]}"</div>
+        </div>
+      </div>`;
+  }
+
+  if (r.prohibitions) {
+    const renderProhibGroup = (title, items) => `
+        <div class="prohib-group">
+          <div class="prohib-title">${title}</div>
+          <ul class="prohib-list">${items.map(p => `<li>${p}</li>`).join('')}</ul>
+        </div>`;
+    body += `
+      <div class="info-section">
+        <div class="info-label">${t('prohibitionsLabel')}</div>
+        <div class="prohibitions">
+          ${r.prohibitions.general ? renderProhibGroup(t('generalLabel'), r.prohibitions.general[state.lang]) : ''}
+          ${r.prohibitions.men ? renderProhibGroup(t('menLabel'), r.prohibitions.men[state.lang]) : ''}
+          ${r.prohibitions.women ? renderProhibGroup(t('womenLabel'), r.prohibitions.women[state.lang]) : ''}
+        </div>
+      </div>`;
+  }
+
+  if (r.allowed) {
+    body += `
+      <div class="info-section">
+        <div class="info-label">${t('allowedLabel')}</div>
+        <ul class="allowed-list">${r.allowed[state.lang].map(a => `<li>${a}</li>`).join('')}</ul>
+      </div>`;
+  }
+
+  if (r.source) {
+    body += `
+      <div class="info-section source-note">
+        ${t('sourceLabel')}: ${r.source[state.lang]}
+      </div>`;
+  }
+
+  card.innerHTML = `
+    <div class="info-header">
+      <div class="info-icon">${r.icon}</div>
+      <div class="info-title">
+        <h3>${r.name[state.lang]}</h3>
+        <small>${r.day[state.lang]} · ${r.locName[state.lang]}</small>
+      </div>
+      <button class="info-close" id="infoClose">×</button>
+    </div>
+    <div class="info-body">${body}</div>
+    <div class="info-footer">
+      <button class="btn ${isDone ? '' : 'btn-gold'}" id="markBtn">${isDone ? '↶ ' + t('markIncomplete') : '✓ ' + t('markComplete')}</button>
+      <div style="flex:1"></div>
+      <button class="btn btn-primary" id="nextBtn">${t('next')} →</button>
+    </div>`;
+  document.getElementById('infoClose').onclick = () => card.style.display = 'none';
+  document.getElementById('markBtn').onclick = () => {
+    if (state.completed.has(r.id)) state.completed.delete(r.id); else state.completed.add(r.id);
+    render();
+  };
+  document.getElementById('nextBtn').onclick = () => {
+    const idx = rituals.findIndex(x => x.id === r.id);
+    const next = rituals[(idx + 1) % rituals.length];
+    state.activeRitualId = next.id; render();
+  };
+}
+
+function renderProgress() {
+  const total = rituals.length, done = state.completed.size;
+  document.getElementById('progressLabel').textContent = `${done} / ${total}`;
+  document.getElementById('progressFill').style.width = `${(done/total)*100}%`;
+}
+
+function applyLanguage() {
+  document.body.classList.toggle('rtl', state.lang === 'ar');
+  document.getElementById('sidebarTitle').textContent = t('title');
+  document.getElementById('sidebarSub').textContent = t('subtitle');
+  document.getElementById('qiblaLabel').textContent = t('qibla');
+  document.getElementById('langToggle').textContent = state.lang === 'en' ? 'العربية' : 'English';
+  document.getElementById('spLocLabel').textContent = t('spLocLabel');
+  document.getElementById('spSuggestLabel').textContent = t('spSuggestLabel');
+  document.getElementById('spTestLabel').textContent = t('spTestLabel');
+  document.getElementById('spOpenBtn').textContent = t('spOpenBtn');
+  document.getElementById('spPickBtnText').textContent = t('pickOnMap');
+  document.getElementById('pickBannerText').textContent = t('pickInstruction');
+  document.getElementById('pickCancelBtn').textContent = t('pickCancel');
+  document.getElementById('cacheLabel').textContent = t('cacheLabel');
+  document.getElementById('refreshCacheBtn').textContent = t('cacheRefresh');
+  document.getElementById('clearCacheBtn').textContent = t('cacheClear');
+  // Refresh network + SW pill labels
+  if (typeof updateNetwork === 'function') updateNetwork();
+  populateTestSelect();
+}
+
+function render() {
+  applyLanguage();
+  renderSidebar();
+  renderInfoCard();
+  renderProgress();
+  renderSiteMarkers();
+  renderSmartPanel();
+  flyToActive();
+}
+
+document.getElementById('langToggle').onclick = () => {
+  state.lang = state.lang === 'en' ? 'ar' : 'en';
+  render();
+  updateQibla();
+};
+document.getElementById('menuBtn').onclick = () => {
+  document.getElementById('sidebar').classList.toggle('open');
+};
+document.getElementById('spTestSelect').onchange = (e) => {
+  handleTestLocationChange(e.target.value);
+};
+document.getElementById('spOpenBtn').onclick = () => {
+  const loc = state.userLocation;
+  if (!loc) return;
+  const rec = getRecommendation(loc.lat, loc.lng);
+  state.activeSection = 'rites';
+  state.activeRitualId = rec.ritualId;
+  // Collapse mobile smart panel after navigation
+  document.getElementById('smartPanel').classList.remove('expanded');
+  render();
+};
+document.getElementById('spPickBtn').onclick = () => {
+  startPickMode();
+};
+document.getElementById('pickCancelBtn').onclick = () => {
+  stopPickMode();
+};
+// Mobile: tap summary bar to expand/collapse smart panel
+document.getElementById('spMobileSummary').onclick = () => {
+  document.getElementById('smartPanel').classList.toggle('expanded');
+};
+// Schematic click handler for pick-on-map when Leaflet isn't active
+document.getElementById('schematic').addEventListener('click', (e) => {
+  if (!state.pickMode || state.mapMode === 'leaflet') return;
+  // Map schematic coordinates back to approximate lat/lng around the Hajj region.
+  // Schematic spans roughly: x [0..1000] → lng [39.78..40.02]; y [0..600] → lat [21.45..21.34]
+  const rect = e.currentTarget.getBoundingClientRect();
+  const xPct = (e.clientX - rect.left) / rect.width;
+  const yPct = (e.clientY - rect.top) / rect.height;
+  const lng = 39.78 + xPct * (40.02 - 39.78);
+  const lat = 21.45 + yPct * (21.34 - 21.45);
+  handleMapPick(lat, lng);
+});
+
+// ============================================================
+// PWA / OFFLINE — service worker, network state, cache mgmt
+// ============================================================
+state.swReady = false;
+state.downloading = false;
+
+function showToast(msg, ms = 3000) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(showToast._h);
+  showToast._h = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+function updateNetwork() {
+  const dot = document.getElementById('networkDot');
+  const lbl = document.getElementById('networkLabel');
+  const pill = document.getElementById('networkPill');
+  if (navigator.onLine) {
+    dot.className = 'status-dot ok';
+    lbl.textContent = t('online');
+    pill.classList.add('shown');
+  } else {
+    dot.className = 'status-dot offline';
+    lbl.textContent = t('offline');
+    pill.classList.add('shown');
+  }
+}
+window.addEventListener('online', () => { updateNetwork(); showToast(t('online')); });
+window.addEventListener('offline', () => { updateNetwork(); showToast(t('offline')); });
+
+function setSWStatus(stage) {
+  const dot = document.getElementById('swDot');
+  const lbl = document.getElementById('swLabel');
+  const pill = document.getElementById('swPill');
+  dot.className = 'status-dot';
+  if (stage === 'ready') {
+    dot.classList.add('ok');
+    lbl.textContent = t('swReady');
+    pill.classList.add('shown');
+    state.swReady = true;
+    document.getElementById('sidebarFooter').classList.add('shown');
+  } else if (stage === 'installing') {
+    dot.classList.add('installing');
+    lbl.textContent = t('swInstalling');
+    pill.classList.add('shown');
+  } else {
+    // Unsupported / failed — keep hidden so the header stays clean in the preview
+    pill.classList.remove('shown');
+    document.getElementById('sidebarFooter').classList.remove('shown');
+    state.swReady = false;
+  }
+}
+
+async function registerSW() {
+  if (!('serviceWorker' in navigator)) {
+    setSWStatus('unsupported');
+    return;
+  }
+  try {
+    const reg = await navigator.serviceWorker.register('sw.js');
+    state.swRegistration = reg;
+    if (reg.active) setSWStatus('ready');
+    else setSWStatus('installing');
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      setSWStatus('ready'); refreshCacheStats();
+    });
+    navigator.serviceWorker.addEventListener('message', handleSWMessage);
+
+    if (reg.installing || reg.waiting) {
+      const sw = reg.installing || reg.waiting;
+      sw.addEventListener('statechange', () => {
+        if (sw.state === 'activated') { setSWStatus('ready'); refreshCacheStats(); }
+      });
+    } else if (reg.active) {
+      refreshCacheStats();
+    }
+  } catch (e) {
+    console.warn('SW registration failed (expected in preview):', e.message);
+    setSWStatus('unsupported');
+  }
+}
+
+function handleSWMessage(e) {
+  const msg = e.data || {};
+  if (msg.type === 'PRECACHE_PROGRESS') {
+    const pct = Math.round((msg.done / msg.total) * 100);
+    updateDownloadBanner('progress', pct, msg.done, msg.total);
+  }
+  if (msg.type === 'PRECACHE_COMPLETE') {
+    updateDownloadBanner('done');
+    refreshCacheStats();
+    showToast(`✓ ${msg.done} ${t('cachedTiles')} · ${msg.failed} failed`);
+    state.downloading = false;
+  }
+  if (msg.type === 'CACHE_STATS_RESULT') renderCacheStats(msg.stats);
+  if (msg.type === 'CACHES_CLEARED') { showToast(t('cleared')); refreshCacheStats(); }
+}
+
+function refreshCacheStats() {
+  if (!navigator.serviceWorker?.controller) return;
+  navigator.serviceWorker.controller.postMessage({ type: 'CACHE_STATS' });
+}
+
+function renderCacheStats(stats) {
+  document.getElementById('cacheSize').textContent = formatBytes(stats.total || 0);
+  const banner = document.getElementById('downloadBanner');
+  if (state.downloading) return;
+  if ((stats.tileCount || 0) < 50) {
+    banner.className = 'download-banner shown';
+    banner.innerHTML = `<strong>📥 ${t('dlPrompt')}</strong><span>${t('dlDescription')}</span>`;
+  } else {
+    banner.className = 'download-banner success shown';
+    banner.innerHTML = `<strong>${t('dlComplete')}</strong><span>${stats.tileCount} ${t('cachedTiles')} · ${formatBytes(stats.tiles || 0)}</span>`;
+  }
+}
+
+function updateDownloadBanner(stage, pct, done, total) {
+  const banner = document.getElementById('downloadBanner');
+  if (stage === 'progress') {
+    banner.className = 'download-banner progress shown';
+    banner.innerHTML = `<strong>${t('dlInProgress')}</strong><span>${done} / ${total} · ${pct}%</span><div class="dl-bar"><div style="width:${pct}%"></div></div>`;
+  } else if (stage === 'done') {
+    banner.className = 'download-banner success shown';
+    banner.innerHTML = `<strong>${t('dlComplete')}</strong><span>${state.lang === 'ar' ? 'جاهز دون اتصال' : 'Ready offline'}</span>`;
+  }
+}
+
+function downloadOfflineMaps() {
+  if (!navigator.serviceWorker?.controller) {
+    showToast(t('swNotAvailable')); return;
+  }
+  if (state.downloading) return;
+  state.downloading = true;
+  // Covers Makkah + Mina + Muzdalifah + Arafat at zoom 11-15
+  const bbox = { west: 39.78, east: 40.02, north: 21.45, south: 21.33 };
+  const tiles = tilesForRegion(bbox, 11, 15);
+  showToast(`${state.lang === 'ar' ? 'تنزيل' : 'Downloading'} ${tiles.length} ${t('cachedTiles')}…`);
+  updateDownloadBanner('progress', 0, 0, tiles.length);
+  navigator.serviceWorker.controller.postMessage({
+    type: 'PRECACHE_TILES',
+    tiles,
+    urlTemplate: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+    subdomains: ['a','b','c','d'],
+    requestId: Date.now()
+  });
+}
+
+// Wire up cache controls
+document.getElementById('refreshCacheBtn').onclick = refreshCacheStats;
+document.getElementById('clearCacheBtn').onclick = () => {
+  if (navigator.serviceWorker?.controller) {
+    navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_CACHES' });
+  }
+};
+document.getElementById('downloadBanner').onclick = (e) => {
+  const banner = e.currentTarget;
+  if (banner.classList.contains('success') || state.downloading) return;
+  downloadOfflineMaps();
+};
+
+// Boot
+populateTestSelect();
+render();
+initLeaflet();
+updateNetwork();
+registerSW();
+handleTestLocationChange('kaaba');
+</script>
+</body>
+</html>
