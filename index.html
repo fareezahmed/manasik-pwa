@@ -198,6 +198,96 @@
   .content-title { font-weight: 600; font-size: 14px; color: var(--ink); margin-bottom: 2px; }
   .content-sub { font-size: 12px; color: var(--ink-soft); line-height: 1.4; }
 
+  /* Preparing for Hajj — accordion checklist */
+  .prep-list { padding: 8px 0 16px; }
+  .prep-card {
+    border-bottom: 1px solid var(--line);
+    background: var(--paper);
+  }
+  .prep-card-header {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    text-align: start;
+    font: inherit;
+    color: inherit;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .prep-card-header:active { background: var(--cream); }
+  .prep-card.open .prep-card-header {
+    background: linear-gradient(to right, rgba(21,87,63,0.06), transparent);
+  }
+  body.rtl .prep-card.open .prep-card-header {
+    background: linear-gradient(to left, rgba(21,87,63,0.06), transparent);
+  }
+  .prep-card-title {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--ink);
+    line-height: 1.3;
+  }
+  .prep-card-meta {
+    font-size: 11px;
+    color: var(--ink-faint);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .prep-card-chevron {
+    font-size: 10px;
+    color: var(--ink-faint);
+    transition: transform 0.2s;
+    flex-shrink: 0;
+  }
+  .prep-card.open .prep-card-chevron { transform: rotate(180deg); color: var(--green); }
+  .prep-card-body {
+    padding: 0 16px 16px 64px;
+    animation: prepSlide 0.2s ease;
+  }
+  body.rtl .prep-card-body { padding: 0 64px 16px 16px; }
+  @keyframes prepSlide {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .prep-checklist {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .prep-checklist li {
+    position: relative;
+    padding: 10px 0 10px 28px;
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--ink-soft);
+    border-bottom: 1px solid var(--line);
+  }
+  .prep-checklist li:last-child { border-bottom: none; }
+  .prep-checklist li::before {
+    content: '✓';
+    position: absolute;
+    left: 0;
+    top: 10px;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(21,87,63,0.1);
+    color: var(--green);
+    border-radius: 50%;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  body.rtl .prep-checklist li { padding: 10px 28px 10px 0; }
+  body.rtl .prep-checklist li::before { left: auto; right: 0; }
+
   /* Help contacts: big phone numbers */
   .help-contact {
     padding: 16px 18px;
@@ -453,16 +543,71 @@
     display: none;
   }
 
+  .sidebar-backdrop {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    background: rgba(0, 0, 0, 0.45);
+    border: none;
+    padding: 0;
+    cursor: pointer;
+  }
+
   @media (max-width: 768px) {
-    /* Sidebar slides in from left */
-    .sidebar { position: absolute; left: 0; top: 0; bottom: 0; transform: translateX(-100%); transition: transform 0.3s; width: 88%; max-width: 360px; }
+    /* Sidebar slides in from left (rites / map view) */
+    .sidebar {
+      position: absolute; left: 0; top: 0; bottom: 0;
+      transform: translateX(-100%);
+      transition: transform 0.3s;
+      width: 88%; max-width: 360px;
+    }
     .sidebar.open { transform: translateX(0); box-shadow: 4px 0 24px rgba(0,0,0,0.2); }
     body.rtl .sidebar { left: auto; right: 0; transform: translateX(100%); }
     body.rtl .sidebar.open { transform: translateX(0); }
+    body.section-rites .sidebar.open + .sidebar-backdrop { display: block; }
+
+    /* Preparing / Help / FAQ: full-width panel, no map clutter */
+    body.section-preparing .map-wrap,
+    body.section-help .map-wrap,
+    body.section-faq .map-wrap { display: none; }
+    body.section-preparing .sidebar,
+    body.section-help .sidebar,
+    body.section-faq .sidebar {
+      position: relative;
+      transform: none !important;
+      width: 100%;
+      max-width: none;
+      box-shadow: none;
+      flex: 1;
+    }
+    body.section-preparing .sidebar-backdrop,
+    body.section-help .sidebar-backdrop,
+    body.section-faq .sidebar-backdrop { display: none !important; }
+    body.section-preparing .ritual-list,
+    body.section-help .ritual-list,
+    body.section-faq .ritual-list {
+      flex: 1;
+      min-height: 0;
+      -webkit-overflow-scrolling: touch;
+    }
+    body.section-preparing .prep-card-header { padding: 16px; min-height: 56px; }
+    body.section-preparing .prep-card-title { font-size: 16px; }
+    body.section-preparing .prep-checklist li { font-size: 15px; padding: 12px 0 12px 32px; }
+    body.section-preparing .content-item { padding: 14px 16px; min-height: 52px; }
+    body.section-preparing .menu-btn,
+    body.section-help .menu-btn,
+    body.section-faq .menu-btn { visibility: hidden; pointer-events: none; }
+
+    body.section-help .help-contact { padding: 18px 16px; }
+    body.section-help .help-number { font-size: 22px; }
+    body.section-help .help-call-btn { min-height: 44px; padding: 10px 16px; }
+    body.section-faq .faq-q { padding: 16px; min-height: 48px; font-size: 14px; }
+    body.section-faq .faq-a { font-size: 14px; line-height: 1.6; padding: 0 16px 16px; }
 
     /* More compact tabs on phone */
     .section-tabs { padding: 8px 10px; gap: 3px; }
-    .section-tab { padding: 7px 2px; font-size: 9px; }
+    .section-tab { padding: 8px 4px; font-size: 9px; min-height: 44px; }
     .section-tab-icon { font-size: 14px; }
 
     /* Smart panel becomes a top sheet */
@@ -845,6 +990,7 @@
         </div>
       </div>
     </aside>
+    <button type="button" class="sidebar-backdrop" id="sidebarBackdrop" aria-label="Close menu"></button>
 
     <div class="map-wrap">
       <!-- Real Leaflet map — shown when tiles load successfully -->
@@ -1930,11 +2076,26 @@ function renderSectionTabs() {
   tabs.querySelectorAll('.section-tab').forEach(el => {
     el.addEventListener('click', () => {
       state.activeSection = el.dataset.section;
-      // Hide info card when switching to non-rites sections (will be repopulated by selection)
+      if (state.activeSection === 'preparing' && !state.activePrepId) {
+        state.activePrepId = preparingItems[0].id;
+      }
       document.getElementById('infoCard').style.display = 'none';
       render();
     });
   });
+}
+
+function syncBodyClasses() {
+  document.body.classList.remove(
+    'section-rites', 'section-preparing', 'section-help', 'section-faq'
+  );
+  document.body.classList.add(`section-${state.activeSection}`);
+  const sidebar = document.getElementById('sidebar');
+  if (window.innerWidth <= 768 && ['preparing', 'help', 'faq'].includes(state.activeSection)) {
+    sidebar.classList.add('open');
+  } else if (state.activeSection === 'rites' && window.innerWidth <= 768) {
+    sidebar.classList.remove('open');
+  }
 }
 
 function renderSidebar() {
@@ -1977,19 +2138,32 @@ function renderRitesList() {
 
 function renderPreparingList() {
   const list = document.getElementById('sidebarContent');
-  list.innerHTML = `<div class="content-list">${preparingItems.map(p => `
-    <div class="content-item ${p.id === state.activePrepId ? 'active' : ''}" data-pid="${p.id}">
-      <div class="content-icon">${p.icon}</div>
-      <div class="content-text">
-        <div class="content-title">${p.title[state.lang]}</div>
-        <div class="content-sub">${p.items[state.lang].length} ${state.lang === 'ar' ? 'عناصر' : 'items'}</div>
-      </div>
-    </div>`).join('')}</div>`;
-  list.querySelectorAll('.content-item').forEach(el => {
-    el.addEventListener('click', () => {
-      state.activePrepId = el.dataset.pid;
-      renderPreparingDetail();
-      render();
+  if (!state.activePrepId) state.activePrepId = preparingItems[0].id;
+  const itemWord = state.lang === 'ar' ? 'عناصر' : 'items';
+
+  list.innerHTML = `<div class="content-list prep-list">${preparingItems.map(p => {
+    const open = p.id === state.activePrepId;
+    return `
+    <div class="prep-card ${open ? 'open' : ''}" data-pid="${p.id}">
+      <button type="button" class="prep-card-header" aria-expanded="${open}">
+        <span class="content-icon">${p.icon}</span>
+        <span class="prep-card-title">${p.title[state.lang]}</span>
+        <span class="prep-card-meta">${p.items[state.lang].length} ${itemWord}</span>
+        <span class="prep-card-chevron" aria-hidden="true">▼</span>
+      </button>
+      ${open ? `
+      <div class="prep-card-body">
+        <ul class="prep-checklist">
+          ${p.items[state.lang].map(item => `<li>${item}</li>`).join('')}
+        </ul>
+      </div>` : ''}
+    </div>`;
+  }).join('')}</div>`;
+
+  list.querySelectorAll('.prep-card-header').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.activePrepId = btn.closest('.prep-card').dataset.pid;
+      renderPreparingList();
     });
   });
 }
@@ -2031,27 +2205,6 @@ function renderFaqList() {
       renderFaqList();
     });
   });
-}
-
-function renderPreparingDetail() {
-  const p = preparingItems.find(x => x.id === state.activePrepId);
-  if (!p) return;
-  const card = document.getElementById('infoCard');
-  card.style.display = 'block';
-  card.innerHTML = `
-    <div class="info-header">
-      <div class="info-icon">${p.icon}</div>
-      <div class="info-title">
-        <h3>${p.title[state.lang]}</h3>
-        <small>${state.lang === 'ar' ? 'الاستعداد للحج' : 'Preparing for Hajj'}</small>
-      </div>
-      <button class="info-close" id="infoClose">×</button>
-    </div>
-    <div class="info-body">
-      <ul class="allowed-list">${p.items[state.lang].map(item => `<li>${item}</li>`).join('')}</ul>
-    </div>
-  `;
-  document.getElementById('infoClose').onclick = () => card.style.display = 'none';
 }
 
 function renderInfoCard() {
@@ -2194,6 +2347,7 @@ function applyLanguage() {
 
 function render() {
   applyLanguage();
+  syncBodyClasses();
   renderSidebar();
   renderInfoCard();
   renderProgress();
@@ -2209,6 +2363,9 @@ document.getElementById('langToggle').onclick = () => {
 };
 document.getElementById('menuBtn').onclick = () => {
   document.getElementById('sidebar').classList.toggle('open');
+};
+document.getElementById('sidebarBackdrop').onclick = () => {
+  document.getElementById('sidebar').classList.remove('open');
 };
 document.getElementById('spTestSelect').onchange = (e) => {
   handleTestLocationChange(e.target.value);
