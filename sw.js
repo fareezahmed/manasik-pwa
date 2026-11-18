@@ -1,7 +1,7 @@
 // Manasik — Service Worker (fareez.dev/manasik)
 // Caches app shell, Leaflet CDN, and CartoDB tiles for offline use.
 
-const VERSION = 'v3';
+const VERSION = 'v4';
 const BASE_PATH = '/manasik';
 const SHELL_CACHE = `manasik-shell-${VERSION}`;
 const LIBS_CACHE = `manasik-libs-${VERSION}`;
